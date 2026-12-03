@@ -376,7 +376,7 @@
     const formationLabel=$('formationOrder').selectedOptions?.[0]?.text||'кильватерная колонна';
     report(`Флагман ${leader?.name||'не назначен'} ведёт крейсера в строю «${formationLabel}»; курс по диспозиции уже проложен.`,'nav',reporterNames.flag,'problems');
     report(`Конвой пеленг ${bearing}, около ${km} км, идёт к восточному мысу под прикрытие батареи, затем зюйдом к выходу из района.`,'nav',reporterNames.navigator,'contacts');
-    report('Комендорам: шимоза — по небронированным целям; бронебойный — по поясу и машинам. Дуэль крейсеров — настольная: попадания бьют пожары, дальномеры, плутонги и ход, а не топят с двух залпов.','guns',gunnerySpeaker({id:'p1',name:'Крейсер «Витязь»'}),'problems');
+    report('Комендорам: фугасный — по небронированным целям; бронебойный — по поясу и машинам. Дуэль крейсеров — настольная: попадания бьют пожары, дальномеры, плутонги и ход, а не топят с двух залпов.','guns',gunnerySpeaker({id:'p1',name:'Крейсер «Витязь»'}),'problems');
     report('Штурман: на восточном мысу — 8-дм батарея старого образца, опасная зона ближе ~7 км. Склады и причал на кромке берега; на юге — сигнальный пост и маяк, цели для бомбардировки. Южный мыс — приманка: японцы могут отрезать отход. Подкрепления: сначала «Касаги», затем «Ниссин», потом «Асама» с дальним калибром.','nav',reporterNames.navigator,'problems');
     // Старт боя = начало хода: снимаем дымовые блокировки, силуэты по дистанции.
     clearOpeningSmokeLocks();
@@ -2571,8 +2571,10 @@
           if(Math.random()<(chips?.14:.08))target.fireTurns=Math.max(target.fireTurns,1);
           const fireNote=target.fireTurns>0?' Дымок у борта — возможное возгорание на палубе.':'';
           const fragNote=target.objective&&chips?` Близких разрывов: ${target.heFragHits}/${D.combat.transportFragToKill||3}.`:'';
+          // Шимоза — японский состав; русские офицеры так говорят только о чужих снарядах.
+          const nearHe=ship.side==='enemy'?'шимозы':'фугаса';
           report(chips
-            ?`Близкий разрыв шимозы у ${targetCallsign(target)} — осколки по корпусу.${fireNote}${fragNote}`
+            ?`Близкий разрыв ${nearHe} у ${targetCallsign(target)} — осколки по корпусу.${fireNote}${fragNote}`
             :`Близкий разрыв у ${targetCallsign(target)} — вода и дым, корпус цел.${fireNote}`,'guns',speaker,bucket,`${techBase} · близкий разрыв`);
           if(chips&&target.hp===0){
             if(!target.objective&&!target.battery&&D.survivability.gunsCannotSink){
@@ -2700,7 +2702,7 @@
     target.zoneHits[zone]=(target.zoneHits[zone]||0)+1;
     let extra=(rouletteHit?' рулетка в упор — тяжёлое накрытие':cruiserCrit?' тяжёлое накрытие лёгкого корпуса':'')+focusNote;
     if(!torpedo&&fireModeKey==='salvo'&&!rangingActive)extra+=' залповое накрытие';
-    if(!torpedo&&fireModeKey==='rapid')extra+=ammo==='he'?' беглый огонь шимозой':' беглый огонь';
+    if(!torpedo&&fireModeKey==='rapid')extra+=ammo==='he'?(ship.side==='enemy'?' беглый огонь шимозой':' беглый огонь фугасом'):' беглый огонь';
     if(rouletteHit){
       target.flooding=(target.flooding||0)+(D.combat.cruiserRouletteFlood??1);
       target.speedKnots=Math.max(speedFloor(target),target.speedKnots-4);

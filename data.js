@@ -22,7 +22,7 @@ window.GAME_DATA = {
   convoy: { unloadTurns: 3 },
   shellTypes: {
     ap: { name: 'Бронебойный', reportName: 'бронебойный снаряд', short: 'ББ' },
-    he: { name: 'Фугасный (шимоза)', reportName: 'фугасный снаряд', short: 'ФУГ' }
+    he: { name: 'Фугасный', reportName: 'фугасный снаряд', short: 'ФУГ' }
   },
   // Режим артиллерийского огня: залп = пан или пропал; беглый = частые мелкие повреждения.
   fireModes: {
@@ -131,7 +131,7 @@ window.GAME_DATA = {
     // Крейсер↔крейсер: настольная дуэль — скол систем, не «снять HP до нуля».
     gunDamageCapVsCruiser: 2,
     cruiserSystemHitChance: 0.72,
-    // Близкий разрыв шимозы не всегда снимает корпус.
+    // Близкий разрыв фугаса не всегда снимает корпус.
     nearMissChipChance: 0.42,
     // Лёгкий QF редко даёт подводную пробоину (иначе DD↔DD топит за 2–3 хода).
     lightGunFloodChance: 0.32,
@@ -154,7 +154,7 @@ window.GAME_DATA = {
     lightGunMaxVsArmor: 1,
     magazineBurstChance: 0.015,
     gunsCannotSink: true,
-    // Полный стоп — редкость; иначе крейсер на шимозе лишь сбавляет ход.
+    // Полный стоп — редкость; иначе крейсер от фугаса лишь сбавляет ход.
     minSpeedKnots: 7,
     boilerKillHeavyHits: 3,
     boilerKillChance: 0.22,
