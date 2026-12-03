@@ -42,10 +42,21 @@
     updateCouncilAdvice();
     update(); draw();
   }
+  function rosterKey(name){
+    const hit=String(name||'').match(/«([^»]+)»/);
+    return hit?hit[1]:String(name||'');
+  }
   function randomEnemyProfile(category, usedNames = new Set()) {
-    const candidates = D.enemyRoster[category].flatMap(group => group.names.filter(name => !usedNames.has(name)).map(name => ({group, name})));
+    const taken=new Set([...usedNames].map(rosterKey));
+    let candidates = D.enemyRoster[category].flatMap(group => group.names.filter(name => !taken.has(rosterKey(name))).map(name => ({group, name})));
+    if(!candidates.length){
+      const group=D.enemyRoster[category]?.[0];
+      const baseName=group?.names?.[0]||(category==='destroyer'?'Неизвестный':'Неизвестный');
+      candidates=[{group, name:`${baseName} II`}];
+    }
     const { group, name } = candidates[Math.floor(Math.random() * candidates.length)];
     usedNames.add(name);
+    usedNames.add(rosterKey(name));
     const base = category === 'destroyer' ? D.ships.akebono : D.ships.izumi;
     const portrait = category === 'destroyer' ? D.portraits.enemyDestroyer : D.portraits.enemyCruiser;
     return { ...structuredClone(base), ...group.stats, name: `${category === 'destroyer' ? 'Эсминец' : 'Крейсер'} «${name}»`, className: group.className, vesselClass:category, short: name[0], portrait };
@@ -1662,6 +1673,15 @@
       if(!$(id))continue;
       $(id).disabled = !mayCommand || state.done || state.resolving || (id==='speedOrder'&&followsFormation);
       if (selected) $(id).value = order(selected.id)[field]||(field==='fireMode'?'salvo':undefined);
+    }
+    if(!selected){
+      const preset=order(state.flagshipId);
+      if(preset){
+        if($('rangeOrder'))$('rangeOrder').value=preset.range||'normal';
+        if($('shellOrder'))$('shellOrder').value=preset.shell||'he';
+        if($('speedOrder'))$('speedOrder').value=preset.speed||'cruise';
+        if($('damageOrder'))$('damageOrder').value=preset.damageControl||'manual';
+      }
     }
     $('targetOrder').disabled=!mayCommand||state.done||state.resolving;
     if(selected){const o=order(selected.id);$('targetOrder').value=o.targetMode==='specific'&&state.ships.find(s=>s.id===o.targetId)?.alive?'specific':o.targetMode||'doctrine';$('targetOrder').options[4].disabled=!(o.targetMode==='specific'&&state.ships.find(s=>s.id===o.targetId)?.alive);}
@@ -3335,9 +3355,14 @@
       for(const enemy of fighting('enemy')){if(enemy.objective||isStructure(enemy)||enemy.retreating||enemy.deadInWater||enemy.grounded||enemy.surrendered)continue;const target=nearestPlayer(enemy);if(!target||target.grounded||target.surrendered)continue;
         if(enemy.battery&&enemy.suppressedThisTurn){if(salvo===0)report(`${enemy.name}: батарея подавлена, орудия молчат в этом ходу.`,'guns',reporterNames.lookout,'own');continue;}
         if(enemy.battery&&salvo>=(D.combat.batterySalvosPerTurn??1))continue;
-        const transport=nearestTransport(enemy),convoyThreatened=transport&&alive('player').some(p=>distance(p,transport)<=10);
-        if(enemy.torpedoes>0&&convoyThreatened&&distance(enemy,target)<=enemy.torpedo.range&&salvo===0)sliceFlights.push(shoot(enemy,target,'torpedo','he',firingDelay(enemy)));
-        const openFire=enemy.vesselClass!=='destroyer'||convoyThreatened||target.vesselClass==='destroyer';
+        const transport=nearestTransport(enemy);
+        const convoyGone=!alive('enemy').some(s=>s.objective);
+        const convoyThreatened=!!transport&&alive('player').some(p=>distance(p,transport)<=10);
+        // Конвой жив — эсминец держит охранение и торпеды только при угрозе транспортам.
+        // Конвой уничтожен или ушёл — свободная охота: орудия и торпеды по ближайшему.
+        const hunt=enemy.vesselClass==='destroyer'&&convoyGone;
+        if(enemy.torpedoes>0&&(convoyThreatened||hunt)&&distance(enemy,target)<=enemy.torpedo.range&&salvo===0)sliceFlights.push(shoot(enemy,target,'torpedo','he',firingDelay(enemy)));
+        const openFire=enemy.vesselClass!=='destroyer'||convoyThreatened||hunt||target.vesselClass==='destroyer';
         // Лёгкий QF миноносцев: практическая точность ~4–4.5 км (12-pdr/6-pdr, 75+47 мм).
         const ddReach=cellsForKm(D.combat.ddEffectiveGunKm||4.5);
         const gunReach=enemy.vesselClass==='destroyer'?Math.min(enemy.range,ddReach):enemy.range;
@@ -3499,6 +3524,13 @@
     const transportsRemaining=state.ships.filter(s=>s.objective&&s.alive).length;
     const primaryFailed=state.sunk+transportsRemaining<D.objectiveTransports;
     if(!fightingShips.length){hideEndMissionModal();finish('defeat_fleet');return;}
+    const convoyShips=state.ships.filter(s=>s.objective);
+    const convoyLeft=convoyShips.filter(s=>s.escaped||(!s.alive&&s.x>=D.convoyExitX));
+    if(!convoyShips.some(s=>s.alive)&&state.sunk<D.objectiveTransports&&convoyLeft.length){
+      hideEndMissionModal();
+      finish('defeat_convoy');
+      return;
+    }
     // Все здоровые в зоне отхода — автозавершение (не держать отряд под обстрелом в зелёной полосе).
     if(allHealthyExtracted()&&!state.secondaryStay){
       hideEndMissionModal();

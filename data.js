@@ -173,11 +173,13 @@ window.GAME_DATA = {
   // Дистанции и дальности заданы в клетках карты (1 клетка = 500 м).
   ships: {
     cruiser: { name: 'Крейсер «Витязь»', short: 'В', side: 'player', vesselClass: 'cruiser', hp: 28, armor: 1, speedKnots: 20, rangeKm: 10, damage: 2, color: '#53d8bd', type: 'triangle', portrait: 'assets/ships/vityaz.jpg' },
-    cruiser2: { name: 'Крейсер «Рюрик»', short: 'Р', side: 'player', vesselClass: 'cruiser', hp: 30, armor: 1, speedKnots: 19, rangeKm: 10, damage: 2, color: '#53d8bd', type: 'triangle', portrait: 'assets/ships/ryurik.jpg' },
-    destroyer: { name: 'Миноносец «Сокол»', short: 'С', side: 'player', vesselClass: 'destroyer', hp: 12, armor: 0, speedKnots: 34, rangeKm: 6, damage: 1, color: '#79b8ff', type: 'triangle', torpedo: { rangeKm: 3.5, damage: 5, uses: 2 }, portrait: 'assets/ships/sokol.jpg' },
+    cruiser2: { name: 'Крейсер «Рюрик»', short: 'Р', side: 'player', vesselClass: 'cruiser', hp: 30, armor: 2, speedKnots: 19, rangeKm: 10, damage: 2, color: '#53d8bd', type: 'triangle', portrait: 'assets/ships/ryurik.jpg' },
+    // 26 уз — ближе к «Соколу» (исторически 25–27), всё ещё быстрее крейсеров. Клетки хода считает cellsForKnots.
+    destroyer: { name: 'Миноносец «Сокол»', short: 'С', side: 'player', vesselClass: 'destroyer', hp: 12, armor: 0, speedKnots: 26, rangeKm: 6, damage: 1, color: '#79b8ff', type: 'triangle', torpedo: { rangeKm: 3.5, damage: 5, uses: 2 }, portrait: 'assets/ships/sokol.jpg' },
     transport: { name: 'Транспорт', short: 'Т', side: 'enemy', hp: 6, armor: 0, speedKnots: 8, rangeKm: 0, damage: 0, color: '#e3b96f', type: 'square', objective: true, fragile: true, portrait: 'assets/ships/jp-transport.jpg' },
-    akebono: { name: 'Эсминец', short: 'Э', side: 'enemy', hp: 12, armor: 0, speedKnots: 32, rangeKm: 6, damage: 1, color: '#f07878', type: 'triangle', torpedo: { rangeKm: 3.5, damage: 5, uses: 1 }, portrait: 'assets/ships/jp-destroyer.jpg' },
-    izumi: { name: 'Крейсер «Идзуми»', short: 'И', side: 'enemy', hp: 22, armor: 1, speedKnots: 18, rangeKm: 9, damage: 2, color: '#f07878', type: 'triangle', portrait: 'assets/ships/jp-cruiser.jpg' },
+    akebono: { name: 'Эсминец', short: 'Э', side: 'enemy', hp: 12, armor: 0, speedKnots: 28, rangeKm: 6, damage: 1, color: '#f07878', type: 'triangle', torpedo: { rangeKm: 3.5, damage: 5, uses: 1 }, portrait: 'assets/ships/jp-destroyer.jpg' },
+    // 14 уз — старый «Идзуми»; охранение конвоя (8 уз) он ещё держит. Ход в клетках — cellsForKnots.
+    izumi: { name: 'Крейсер «Идзуми»', short: 'И', side: 'enemy', hp: 22, armor: 1, speedKnots: 14, rangeKm: 9, damage: 2, color: '#f07878', type: 'triangle', portrait: 'assets/ships/jp-cruiser.jpg' },
     battery: { name: 'Береговая батарея «Мыс»', short: 'Б', caliberInch: 8, side: 'enemy', hp: 30, armor: 2, speedKnots: 0, rangeKm: 7, damage: 3, color: '#f07878', type: 'square', battery: true, portrait: 'assets/ships/jp-battery.jpg' },
     warehouseN: { name: 'Склады северного мыса', short: 'Ск', side: 'enemy', hp: 12, armor: 0, speedKnots: 0, rangeKm: 0, damage: 0, color: '#c9a45a', type: 'square', warehouse: true, portrait: 'assets/ships/jp-battery.jpg' },
     warehouseS: { name: 'Причал южного мыса', short: 'Пр', side: 'enemy', hp: 16, armor: 0, speedKnots: 0, rangeKm: 0, damage: 0, color: '#c9a45a', type: 'square', warehouse: true, spanCells: 2, portrait: 'assets/ships/jp-battery.jpg' },
@@ -279,9 +281,9 @@ window.GAME_DATA = {
   // Игровые профили основаны на исторических классах, но значения баланса условные.
   enemyRoster: {
     destroyer: [
-      { className: 'тип «Акацуки»', names: ['Акацуки', 'Касуми'], stats: { hp: 12, armor: 0, speedKnots: 32, rangeKm: 6, damage: 1 } },
-      { className: 'тип «Харусамэ»', names: ['Хаятори', 'Харусамэ', 'Мурасамэ', 'Асагири'], stats: { hp: 11, armor: 0, speedKnots: 32, rangeKm: 6, damage: 1 } },
-      { className: 'тип «Икадзути»', names: ['Сазанами', 'Инадзума', 'Икадзути'], stats: { hp: 12, armor: 0, speedKnots: 33, rangeKm: 6, damage: 1 } }
+      { className: 'тип «Акацуки»', names: ['Акацуки', 'Касуми'], stats: { hp: 12, armor: 0, speedKnots: 28, rangeKm: 6, damage: 1 } },
+      { className: 'тип «Харусамэ»', names: ['Хаятори', 'Харусамэ', 'Мурасамэ', 'Асагири'], stats: { hp: 11, armor: 0, speedKnots: 28, rangeKm: 6, damage: 1 } },
+      { className: 'тип «Икадзути»', names: ['Сазанами', 'Инадзума', 'Икадзути'], stats: { hp: 12, armor: 0, speedKnots: 28, rangeKm: 6, damage: 1 } }
     ],
     cruiser: [
       { className: 'тип «Касаги» · бронепалубный', names: ['Касаги', 'Титосэ'], stats: { hp: 20, armor: 1, speedKnots: 22, rangeKm: 9, damage: 2 } },
@@ -290,7 +292,7 @@ window.GAME_DATA = {
       { className: 'тип «Асама» · броненосный', names: ['Асама'], stats: { hp: 32, armor: 2, speedKnots: 21, rangeKm: 12, damage: 3 } },
       { className: 'тип «Адзума» · броненосный', names: ['Адзума'], stats: { hp: 30, armor: 2, speedKnots: 20, rangeKm: 12, damage: 3 } },
       { className: 'тип «Касуга» · броненосный', names: ['Касуга', 'Ниссин'], stats: { hp: 29, armor: 2, speedKnots: 20, rangeKm: 10, damage: 3 } },
-      { className: 'защищённый крейсер', names: ['Идзуми'], stats: { hp: 18, armor: 1, speedKnots: 18, rangeKm: 9, damage: 2 } }
+      { className: 'защищённый крейсер', names: ['Идзуми'], stats: { hp: 18, armor: 1, speedKnots: 14, rangeKm: 9, damage: 2 } }
     ]
   },
   // Конвой начинает западнее и дальше от края: до выхода остаётся длинный путь к мысу и затем на юг.

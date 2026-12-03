@@ -199,8 +199,60 @@ async function playGame(index) {
   return { turns, done: finished, finishedTurn, title, sunk };
 }
 
+async function convoyDefeatTest() {
+  const { sandbox, elements } = buildSandbox();
+  const api = sandbox.__CRUISERS_DEBUG__, state = api.state;
+  elements.beginBattleBtn.listeners.click[0]();
+  state.sunk = 0;
+  for (const t of state.ships.filter(s => s.objective)) {
+    t.alive = false; t.hp = 0; t.escaped = true; t.x = sandbox.GAME_DATA.convoyExitX;
+  }
+  api.checkVictory();
+  check(state.done && state.lastOutcome === 'defeat_convoy', `конвой ушёл: ожидали defeat_convoy, получено done=${state.done} outcome=${state.lastOutcome}`);
+}
+
+async function escortHuntTest() {
+  const { sandbox, elements } = buildSandbox();
+  const api = sandbox.__CRUISERS_DEBUG__, state = api.state;
+  elements.beginBattleBtn.listeners.click[0]();
+  state.sunk = 3;
+  for (const t of state.ships.filter(s => s.objective)) { t.alive = false; t.hp = 0; t.escaped = false; }
+  const dd = state.ships.find(s => s.side === 'enemy' && s.vesselClass === 'destroyer' && s.alive);
+  let lane = 16;
+  for (const s of state.ships.filter(s => s.side === 'player')) {
+    const o = api.order(s.id);
+    o.route = []; o.next = 0; o.duty = 'individual'; o.damageControl = 'manual';
+    s.autoWithdraw = false; s.x = 20; s.y = lane; s.leftExtract = true;
+    lane += 3;
+  }
+  const player = state.ships.find(s => s.id === 'p1');
+  dd.x = player.x + 2; dd.y = player.y; dd.torpedoes = 1; dd.contactLevel = 3;
+  const before = state.ships.filter(s => s.side === 'player').reduce((n, s) => n + s.hp, 0);
+  const random = Math.random;
+  Math.random = () => 0.5;
+  try { await api.resolveOrders(); }
+  finally { Math.random = random; }
+  const after = state.ships.filter(s => s.side === 'player').reduce((n, s) => n + s.hp, 0);
+  const log = `${elements.eventLog.innerHTML} ${elements.reports.innerHTML}`;
+  check(after < before || /накрытие|разрыв|попадание|торпед/i.test(log), 'после гибели конвоя эсминцы не атаковали отряд');
+}
+
+async function orderSelectorTest() {
+  const { sandbox, elements } = buildSandbox();
+  const api = sandbox.__CRUISERS_DEBUG__, state = api.state;
+  elements.beginBattleBtn.listeners.click[0]();
+  check(elements.rangeOrder.value === 'far', `дальняя дуэль: селектор дистанции «${elements.rangeOrder.value}», ожидали far`);
+  check(elements.shellOrder.value === 'he', `дальняя дуэль: селектор снаряда «${elements.shellOrder.value}», ожидали he`);
+  check(api.order('p1').range === 'far' && api.order('p1').shell === 'he', 'приказ флагмана не совпал с доктриной flank');
+  const names = state.ships.filter(s => s.side === 'enemy' && /«/.test(s.name)).map(s => s.name.match(/«([^»]+)»/)[1]);
+  check(new Set(names).size === names.length, `дубли имён на старте: ${names.join(', ')}`);
+}
+
 (async () => {
   await navigationTest();
+  await convoyDefeatTest();
+  await escortHuntTest();
+  await orderSelectorTest();
   for (let i = 1; i <= GAMES; i++) {
     const result = await playGame(i);
     console.log(`игра ${i}: ${result.turns} ходов, завершена: ${result.done ? 'да' : 'нет'}${result.done ? `, итог «${result.title}», потоплено транспортов: ${result.sunk}` : ''}`);
