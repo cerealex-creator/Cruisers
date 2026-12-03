@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101820">
+  <title>Крейсера — Перехват у пролива</title>
+  <link rel="stylesheet" href="style.css?v=0.9.13">
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div><div class="eyebrow">ТАКТИЧЕСКАЯ ОПЕРАЦИЯ · ЖЁЛТОЕ МОРЕ</div><h1>Перехват у пролива</h1></div>
+      <div class="turn-card"><span>ХОД</span><strong id="turnValue">1</strong><span id="phaseLabel">ДВИЖЕНИЕ</span></div>
+    </header>
+    <section class="top-orders battle-controls" aria-label="Исполнение приказов">
+      <div class="selection" id="selectionInfo">Выберите свой корабль, чтобы отдать приказ</div>
+      <div class="buttons">
+        <select id="paceSelect" class="pace-select" aria-label="Темп анимации"><option value="1">Темп ×1</option><option value="2">×2</option><option value="4">×4</option></select>
+        <button id="skipBtn" class="secondary">Промотать ход</button>
+        <button id="undoRouteBtn" class="secondary">Убрать точку</button>
+        <button id="clearRouteBtn" class="secondary">Очистить курс</button>
+        <button id="executeBtn" class="primary">Исполнить приказы <span>↗</span></button>
+      </div>
+    </section>
+    <section class="report-rail" aria-label="Доклады офицеров">
+      <div class="report-rail-head"><span class="eyebrow">ДОКЛАДЫ · НАВИГАЦИЯ И БОЙ</span><span class="fleet-count" id="reportTurn">перед выходом</span></div>
+      <div class="report-rail-viewport" id="reportRail">
+        <div class="report-rail-track" id="reportRailTrack"><p class="report-rail-empty">Доклады появятся здесь по ходу боя — слева направо.</p></div>
+      </div>
+    </section>
+    <div class="layout">
+      <section class="battle-panel">
+        <div class="map-head"><div><span class="eyebrow">РАЙОН ОПЕРАЦИИ</span><h2>Пролив · квадрат 04</h2></div><div class="map-legend"><span><i class="dot friendly"></i>Ваши</span><span><i class="dot hostile"></i>Противник</span><span><i class="dot objective"></i>Цель</span><span><i class="dot range-dot"></i>Дальность огня</span><span class="flag-pennant">⚑ Флагман</span><span><i class="flag-legend andreev"></i>Андреевский</span><span><i class="flag-legend hinomaru"></i>Япония</span></div></div>
+        <div class="canvas-wrap"><canvas id="battlefield" aria-label="Тактическая карта 40 на 40 клеток"></canvas><div class="map-hint" id="mapHint">Выберите корабль для движения</div></div>
+        <section class="ship-status-section">
+          <div class="status-heading"><div><span class="eyebrow">СОСТОЯНИЕ ОТРЯДА</span><h2>Корабли и приказы</h2></div><span class="fleet-count">Обновляется по ходу боя</span></div>
+          <div class="ship-status-grid" id="shipStatusPanels"></div>
+        </section>
+      </section>
+      <aside class="sidebar">
+        <section class="briefing card briefing-card">
+          <div class="brief-icon">✦</div>
+          <div><strong>Приказ штаба</strong><p>Перехватите конвой: потопите <b>2 транспорта</b>, затем соберите <b>весь живой отряд</b> в зелёной зоне на западе. Дуэль крейсеров — на дистанции и на удаче залпов; топить их орудиями почти нельзя. Конвой идёт под 8-дм батарею мыса (опасная зона), затем южным фарватером. С севера волнами приходят «Касаги», «Ниссин», «Асама» — не дать им отрезать отход. Склады и причал на кромке берега, южный пост и маяк — цели для бомбардировки (юг — приманка).</p></div>
+        </section>
+        <section class="card objectives"><div class="card-title"><h2>Задачи бригады</h2><span class="status-pill" id="missionStatus">В ХОДУ</span></div><div id="brigadeObjectives"></div><div class="objective-row hidden" aria-hidden="true"><span class="check" id="sinkCheck">○</span><div><strong>Сорвать конвой</strong><small id="sinkProgress">Потоплено транспортов: 0 / 2</small></div></div><div class="objective-row hidden" aria-hidden="true"><span class="check" id="escapeCheck">○</span><div><strong>Отход на запад</strong><small>Вернитесь к зелёной зоне после удара</small></div></div><div class="alarm"><div class="alarm-label"><span>Тревога противника</span><b id="alarmValue">НИЗКАЯ</b></div><div class="alarm-track"><i id="alarmBar"></i></div><small id="reinforcementText">Подкрепление через 7 ходов</small><small id="convoyEta" class="convoy-eta">Транспорты уходят из района в течение 4–13 ходов</small></div></section>
+        <section class="card command-card"><div class="card-title"><h2>Командование отрядом</h2><span class="fleet-count" id="orderShipName">не выбран</span></div><label>Флагман<select id="flagshipOrder"></select></label><label>Построение<select id="formationOrder"><option value="column">Кильватерная колонна</option><option value="abreast">Строй фронта · пеленг</option><option value="echelon-port">Пеленг влево</option><option value="echelon-starboard">Пеленг вправо</option><option value="loose">Рассыпной строй · отдельные курсы</option></select></label><small id="formationStatus" class="formation-status"></small><div id="tacticalAdvice" class="tactical-advice"><b>Штурман, лейтенант Середин</b><span>До выхода: утвердите диспозицию крейсеров и отдельное задание «Сокола».</span></div><hr class="command-divider"><label>Подчинение корабля<select id="dutyOrder"><option value="formation">Следовать строем</option><option value="escort">Сопровождать флагмана</option><option value="individual">Индивидуальный курс / задание</option></select></label><label>Скорость<select id="speedOrder"><option value="slow">Экономный ход</option><option value="cruise" selected>Крейсерская</option><option value="fast">Полный ход</option></select></label><label>Дистанция боя<select id="rangeOrder"><option value="far">Дальняя — вне дистанции боя (попадание редко)</option><option value="normal" selected>Дистанция боя · ~5.5 км</option><option value="close">Ближняя · ~3 км</option></select></label><label>Приоритет огня<select id="targetOrder"><option value="doctrine">По приказу совета</option><option value="transport">Транспорты</option><option value="escort">Эсминцы и крейсера</option><option value="battery">Береговая батарея</option><option value="specific" disabled>Цель на карте</option></select></label><label>Режим огня<select id="fireModeOrder"><option value="salvo" selected>Залповый · пан или пропал</option><option value="rapid">Беглый · частые мелкие</option></select></label><label>Вооружение<select id="weaponOrder"><option value="guns" selected>Артиллерия</option><option value="torpedo">Торпеды (только выбранный эсминец)</option></select></label><label>Тип снаряда<select id="shellOrder"><option value="he">Фугасный (шимоза)</option><option value="ap">Бронебойный</option></select></label><label>Повреждения<select id="damageOrder"><option value="manual">Маневрировать по приказу</option><option value="withdraw">Автоматически отходить при критических повреждениях</option></select></label><div class="command-actions"><button id="groupFocusBtn" class="secondary" disabled>Сосредоточить огонь отряда</button><button id="clearFocusBtn" class="secondary" disabled>Снять сосредоточение</button></div><small id="orderSummary">Клик по опознанному противнику — цель огня. Shift+клик — сосредоточить огонь всего отряда. Залп: редко, но тяжело; беглый + ФУГ: осколки и пожары накапливаются.</small></section>
+        <section class="card reports-card"><div class="card-title"><h2>Архив докладов</h2><span class="fleet-count" id="reportArchiveLabel">лента сверху</span></div><div id="reports" class="reports"><p>Живая лента — над картой. Здесь остаётся краткий архив по ходам.</p></div></section>
+        <section class="card fleet-card"><div class="card-title"><h2>Силы в районе</h2><span class="fleet-count" id="fleetCount">3 своих</span></div><div id="fleetList" class="fleet-list"></div></section>
+        <section class="card log-card"><div class="card-title"><h2>Журнал</h2><span class="live-dot">● LIVE</span></div><div id="eventLog" class="event-log" aria-live="polite"></div></section>
+        <div class="legend-note">Мелкая клетка = 500 м. Оранжевое кольцо у мыса — опасная зона 8-дм батареи. Дуэль крейсеров решается кубиком: пожары, дальномеры, плутонги, ход и связь; гибель — редкость (торпеда, мель, расстрел в упор). Курс — кликами по карте. Кольца выбранного корабля: дальность орудий, дистанция боя и приказ. Пробел исполняет ход, Esc снимает выбор.</div>
+      </aside>
+    </div>
+    <footer>ЛОКАЛЬНЫЙ ПРОТОТИП <span>·</span> ХОДОВАЯ ТАКТИКА</footer>
+  </main>
+  <div class="modal" id="councilModal"><div class="result-card council-card"><div class="eyebrow">ПЕРЕД ВЫХОДОМ · ВОЕННЫЙ СОВЕТ</div><h2>Диспозиция отряда</h2><p>Сначала — курс крейсеров. Задание «Сокола» выбирается отдельно: он быстрее и не должен по умолчанию идти в кильватере под батарею.</p><h3 class="council-section-title">Крейсера</h3><div class="council-options"><label><input type="radio" name="doctrine" value="flank" checked><span><b>Дальняя дуэль</b><small>Крейсера держат дистанцию, приоритет — охранение и связывание боем.</small></span></label><label><input type="radio" name="doctrine" value="screen"><span><b>Связать охранение</b><small>Сближение с эсминцами, бронебойный; конвой — вторичная цель.</small></span></label><label><input type="radio" name="doctrine" value="preserve"><span><b>Обстрел с дистанции</b><small>Максимальный отрыв, автоотход при критических повреждениях.</small></span></label><label><input type="radio" name="doctrine" value="convoy"><span><b>Прямой перехват конвоя</b><small>Полный ход крейсеров на транспорты — риск под батареей.</small></span></label></div><h3 class="council-section-title">Миноносец «Сокол»</h3><div class="council-options destroyer-missions"><label><input type="radio" name="ddMission" value="scout" checked><span><b>Разведка</b><small>Уходит вперёд полным ходом, докладывает о дымах, избегает столкновения.</small></span></label><label><input type="radio" name="ddMission" value="divert"><span><b>Отвлечение</b><small>Ложный заход с фланга, тянет охранение в сторону от конвоя.</small></span></label><label><input type="radio" name="ddMission" value="hunt_dd"><span><b>Охота на эсминцы</b><small>Ищет и связывает японские миноносцы лёгким калибром.</small></span></label><label><input type="radio" name="ddMission" value="flank"><span><b>Транспорты с фланга</b><small>Южный обход на торпедную позицию по конвою.</small></span></label><label><input type="radio" name="ddMission" value="guard"><span><b>Охранение отряда</b><small>На пеленге у флагмана, наблюдение за дымами и раннее предупреждение.</small></span></label></div><div id="councilAdvice" class="council-advice"></div><button id="beginBattleBtn" class="primary">Утвердить диспозицию и начать</button></div></div>
+  <div class="modal hidden" id="resultModal"><div class="result-card"><div class="eyebrow">РАПОРТ В ШТАБ</div><h2 id="resultTitle">Приказ выполнен</h2><p id="resultText"></p><button id="restartBtn" class="primary">Следующая операция ↻</button></div></div>
+  <div class="modal hidden" id="endMissionModal"><div class="result-card end-mission-card"><div class="eyebrow">ШТАБ · РЕШЕНИЕ КОМАНДИРА</div><h2 id="endMissionTitle">Завершить операцию?</h2><p id="endMissionText"></p><div class="end-mission-actions"><button type="button" class="primary" id="endMissionFinishBtn">Завершить операцию</button><button type="button" id="endMissionWithdrawBtn">Курс отряда на отход</button><button type="button" id="endMissionStayBtn">Остаться в районе</button></div></div></div>
+
+  <section class="meta-screen hidden" id="cabinScreen" aria-label="Каюта командира">
+    <div class="meta-backdrop" style="background-image:url('assets/scenes/cabin-interior.jpg')"></div>
+    <div class="meta-panel cabin-panel">
+      <div class="eyebrow">ПОСЛЕ БОЯ · КАПИТАНСКАЯ КАЮТА</div>
+      <h2 id="cabinTitle">Разбор события</h2>
+      <p class="meta-lead" id="cabinLead"></p>
+      <div class="cabin-report" id="cabinReport"></div>
+      <p class="meta-note">Престиж операции пока в рапорте. Производство и начисление — по возвращении на базу.</p>
+      <div class="meta-actions">
+        <button type="button" class="primary" id="cabinToPatrolBtn">К патрульной карте</button>
+        <button type="button" class="secondary" id="cabinToBaseBtn">Вернуться на базу</button>
+        <button type="button" class="secondary" id="cabinReplayBtn">Повторить этот бой</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="meta-screen hidden" id="patrolScreen" aria-label="Патрульная карта">
+    <div class="meta-backdrop" style="background-image:url('assets/scenes/strat-map-desk.jpg')"></div>
+    <div class="meta-panel">
+      <div class="eyebrow">СЛОЙ C · ЗАГОТОВКА</div>
+      <h2>Патрульная карта района</h2>
+      <p class="meta-lead">Здесь позже будет стратегическое перемещение отряда до нового контакта. Сейчас — узел после боя у мыса.</p>
+      <div class="patrol-nodes">
+        <button type="button" class="patrol-node done" disabled>Мыс · перехват конвоя<span>событие сыграно</span></button>
+        <button type="button" class="patrol-node" id="patrolStubContactBtn">Северный фарватер<span>контакт · скоро</span></button>
+        <button type="button" class="patrol-node" id="patrolToBaseBtn">Курс на базу<span>закрыть рейд</span></button>
+      </div>
+      <div class="meta-actions">
+        <button type="button" class="secondary" id="patrolBackCabinBtn">Назад в каюту</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="meta-screen hidden" id="baseScreen" aria-label="База">
+    <div class="meta-backdrop" style="background-image:url('assets/scenes/base-harbor.jpg')"></div>
+    <div class="meta-panel">
+      <div class="eyebrow">СЛОЙ D · БАЗА</div>
+      <h2 id="baseTitle">Возвращение на рейд</h2>
+      <p class="meta-lead" id="baseLead"></p>
+      <div class="cabin-report" id="baseReport"></div>
+      <div class="meta-actions">
+        <button type="button" class="primary" id="baseNewRaidBtn">Новый выход в море</button>
+        <button type="button" class="secondary" id="baseReplayBtn">Снова тот же сценарий</button>
+      </div>
+    </div>
+  </section>
+
+  <script src="data.js?v=0.9.13"></script><script src="game.js?v=0.9.13"></script>
+</body>
+</html>

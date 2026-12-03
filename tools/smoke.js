@@ -1,0 +1,214 @@
+// Headless-прогон партии без браузера: проверяет, что боевая логика не падает,
+// корабли не выходят за карту, не встают на сушу и не «слипаются» в одной клетке.
+// Запуск: node tools/smoke.js
+const fs = require('fs');
+const vm = require('vm');
+const path = require('path');
+const root = path.join(__dirname, '..');
+
+const GAMES = Number(process.argv[2]) || 3;
+const MAX_TURNS = 40;
+const BOARD = 40;
+
+function makeCtx2d() {
+  const gradient = { addColorStop() {} };
+  const noop = () => {};
+  const ctx = {};
+  for (const name of ['clearRect', 'fillRect', 'strokeRect', 'beginPath', 'moveTo', 'lineTo', 'arc', 'ellipse', 'quadraticCurveTo', 'bezierCurveTo', 'closePath', 'fill', 'stroke', 'save', 'restore', 'translate', 'rotate', 'scale', 'setTransform', 'drawImage', 'setLineDash', 'fillText', 'strokeText', 'clip', 'rect']) ctx[name] = noop;
+  ctx.createLinearGradient = () => gradient;
+  ctx.createRadialGradient = () => gradient;
+  ctx.measureText = text => ({ width: String(text).length * 5 });
+  ctx.getImageData = (x,y,w,h) => ({ data: new Uint8ClampedArray(Math.max(1,(w||1)*(h||1)*4)), width: w||1, height: h||1 });
+  ctx.putImageData = noop;
+  return ctx;
+}
+
+class ClassList {
+  constructor() { this.items = new Set(); }
+  add(c) { this.items.add(c); return this; }
+  remove(c) { this.items.delete(c); return this; }
+  toggle(c, force) { const on = force === undefined ? !this.items.has(c) : force; on ? this.items.add(c) : this.items.delete(c); return this; }
+  contains(c) { return this.items.has(c); }
+}
+
+class Element {
+  constructor(tag = 'div', id = '') {
+    this.tagName = tag.toUpperCase(); this.id = id;
+    this.classList = new ClassList(); this.style = {}; this.dataset = {};
+    this.listeners = {}; this.options = [{}, {}]; this.children = [];
+    this.textContent = ''; this._innerHTML = ''; this.disabled = false;
+    this.value = ''; this.checked = false; this.scrollTop = 0;
+    this.width = 0; this.height = 0;
+    this.parentElement = { clientWidth: 800 };
+    this.selectedOptions = [{ text: 'Кильватерная колонна' }];
+    this.options = Array.from({ length: 8 }, () => ({ disabled: false, text: '' }));
+  }
+  set innerHTML(v) { this._innerHTML = v; }
+  get innerHTML() { return this._innerHTML; }
+  addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
+  getContext() { if (!this.ctx) this.ctx = makeCtx2d(); return this.ctx; }
+  getBoundingClientRect() { return { left: 0, top: 0, width: 800, height: 800 }; }
+  querySelectorAll() { return []; }
+  closest() { return null; }
+}
+
+function buildSandbox() {
+  const elements = {};
+  const document = {
+    getElementById(id) { return elements[id] || (elements[id] = new Element(id === 'battlefield' ? 'canvas' : 'div', id)); },
+    createElement(tag) { return new Element(tag, ''); },
+    querySelectorAll() { return []; },
+    querySelector() { return null; },
+    addEventListener() {}
+  };
+  const sandbox = {
+    document, console,
+    setTimeout: fn => setTimeout(fn, 0),
+    clearTimeout,
+    requestAnimationFrame: fn => setTimeout(() => fn(Date.now()), 0),
+    performance: { now: () => Date.now() },
+    Date, Math, JSON, Set, Map, Infinity, NaN, Number, String, Array, Object, Boolean, Error, Promise, structuredClone
+  };
+  sandbox.window = sandbox;
+  sandbox.devicePixelRatio = 1;
+  sandbox.addEventListener = () => {};
+  sandbox.__CRUISERS_DEBUG__ = true;
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(root, 'data.js'), 'utf8'), sandbox, { filename: 'data.js' });
+  vm.runInContext(fs.readFileSync(path.join(root, 'game.js'), 'utf8'), sandbox, { filename: 'game.js' });
+  return { sandbox, elements };
+}
+
+const problems = [];
+function check(condition, message) { if (!condition) problems.push(message); }
+
+function auditState(state, label) {
+  for (const ship of state.ships) {
+    const tag = `${label}: ${ship.name}`;
+    check(Number.isFinite(ship.x) && Number.isFinite(ship.y), `${tag}: координаты не число (x=${ship.x}, y=${ship.y})`);
+    check(Number.isInteger(ship.x) && Number.isInteger(ship.y), `${tag}: координаты не целые (${ship.x},${ship.y})`);
+    check(ship.x >= 0 && ship.y >= 0 && ship.x < BOARD && ship.y < BOARD, `${tag}: выход за карту (${ship.x},${ship.y})`);
+    check(ship.hp >= 0 && ship.hp <= ship.maxHp, `${tag}: корпус вне диапазона (${ship.hp}/${ship.maxHp})`);
+    if (ship.heading !== undefined) check(ship.heading >= 0 && ship.heading < 8, `${tag}: курс ${ship.heading}`);
+  }
+  const alive = state.ships.filter(s => s.alive);
+  for (let i = 0; i < alive.length; i++) {
+    for (let j = i + 1; j < alive.length; j++) {
+      if (alive[i].x === alive[j].x && alive[i].y === alive[j].y) problems.push(`${label}: ${alive[i].name} и ${alive[j].name} в одной клетке (${alive[i].x},${alive[i].y})`);
+    }
+  }
+}
+
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+// Проверка навигации: корабль должен выходить на точку курса, а не кружить вокруг неё.
+async function navigationTest() {
+  const { sandbox, elements } = buildSandbox();
+  const api = sandbox.__CRUISERS_DEBUG__, state = api.state;
+  elements.beginBattleBtn.listeners.click[0]();
+  const ship = state.ships.find(s => s.id === 'p1');
+  const target = { x: Math.max(0, ship.x - 8), y: Math.min(37, ship.y + 3) };
+  const order = api.order('p1');
+  // Явный курс без автоотхода доктрины flank (иначе после точки уводит в extract).
+  order.duty = 'individual'; order.damageControl = 'manual'; order.speed = 'fast';
+  order.route = [target]; order.next = 0; order.autoWithdraw = false;
+  const shipRef = state.ships.find(s => s.id === 'p1');
+  if (shipRef) shipRef.autoWithdraw = false;
+  for (let i = 0; i < 6; i++) {
+    if (!ship.alive) break;
+    if (Math.max(Math.abs(ship.x - target.x), Math.abs(ship.y - target.y)) <= 1) break;
+    await api.resolveOrders();
+  }
+  check(!ship.alive || Math.max(Math.abs(ship.x - target.x), Math.abs(ship.y - target.y)) <= 1,
+    `навигация: корабль не подошёл к точке курса (${ship.x},${ship.y} вместо ${target.x},${target.y})`);
+}
+
+async function playGame(index) {
+  const { sandbox, elements } = buildSandbox();
+  const api = sandbox.__CRUISERS_DEBUG__;
+  const state = api.state;
+
+  // На старте: корабли — дымы (1); батарея — береговая позиция (≥2), не дым.
+  const shipsOnly = state.ships.filter(s => s.side === 'enemy' && !s.battery && !s.warehouse && !s.post && !s.lighthouse);
+  const battery = state.ships.find(s => s.battery);
+  const opening = shipsOnly.map(s => s.contactLevel);
+  check(opening.some(level => level >= 1), `игра ${index}: на старте нет дымов на горизонте (${opening.join(',')})`);
+  check(opening.every(level => level === 1), `игра ${index}: на старте у кораблей ожидаются только дымы (1), получено (${opening.join(',')})`);
+  check(battery && battery.contactLevel >= 2, `игра ${index}: батарея должна быть видна как позиция, не дым (${battery?.contactLevel})`);
+  const landTargets = state.ships.filter(s => s.warehouse || s.post || s.lighthouse);
+  check(landTargets.length >= 4, `игра ${index}: нет складов/поста/маяка (${landTargets.length})`);
+  check(landTargets.every(s => s.contactLevel >= 2), `игра ${index}: береговые цели не должны быть дымами (${landTargets.map(s=>s.short+':'+s.contactLevel).join(',')})`);
+  const kinds = new Set(landTargets.map(s => s.post ? 'post' : s.lighthouse ? 'lh' : s.kind));
+  check(kinds.has('warehouseN') && kinds.has('warehouseS') && kinds.has('post') && kinds.has('lh'), `игра ${index}: неполный набор береговых целей (${[...kinds].join(',')})`);
+  const startPlayers = state.ships.filter(s => s.side === 'player');
+  const ex = sandbox.GAME_DATA.extraction, gs = sandbox.GAME_DATA.gridScale;
+  check(startPlayers.every(s => s.x === ex.x * gs && s.y >= ex.y * gs && s.y < (ex.y + ex.height) * gs), `игра ${index}: русские не в зоне отхода`);
+
+  elements.beginBattleBtn.listeners.click[0]();
+  check(state.started, `игра ${index}: бой не начался`);
+  check(state.ships.find(s => s.battery)?.contactLevel >= 2, `игра ${index}: после старта боя батарея снова стала дымом`);
+
+  let turns = 0, firstTurnLevels = null, sawArcPenalty = false, sawSplashReport = false;
+  for (; turns < MAX_TURNS && !state.done; turns++) {
+    for (const ship of state.ships.filter(s => s.side === 'player' && s.alive)) {
+      const order = api.order(ship.id);
+      const hurt = ship.hp / ship.maxHp < .45;
+      const transports = state.ships.filter(s => s.side === 'enemy' && s.alive && s.objective)
+        .sort((a, b) => dist(ship, a) - dist(ship, b));
+      const escorts = state.ships.filter(s => s.side === 'enemy' && s.alive && !s.objective)
+        .sort((a, b) => dist(ship, a) - dist(ship, b));
+      // Простой «разумный» бот: повреждённый корабль уходит в зону отхода, остальные бьют по конвою.
+      const target = hurt ? { x: 0, y: 20 } : (transports[0] || escorts[0]);
+      order.route = target ? [{ x: target.x, y: target.y }] : [{ x: 0, y: 20 }];
+      order.next = 0;
+      order.speed = hurt || turns % 5 === 4 ? 'fast' : 'cruise';
+      order.range = hurt ? 'far' : transports.length ? 'close' : 'normal';
+      order.shell = 'he';
+      order.weapon = 'guns';
+    }
+    await api.resolveOrders();
+    if (state.turn === 2) firstTurnLevels = state.ships.filter(s => s.side === 'enemy').map(s => s.contactLevel);
+    const reportText = elements.reports.innerHTML;
+    if (/нос\/корма|огонь на нос\/корму/.test(reportText)) sawArcPenalty = true;
+    if (/недолёт|перелёт/i.test(reportText)) sawSplashReport = true;
+    auditState(state, `игра ${index}, ход ${state.turn}`);
+  }
+
+  check(sawSplashReport, `игра ${index}: в докладах нет описаний промахов (перелёт/недолёт)`);
+  check(sawArcPenalty, `игра ${index}: секторы обстрела ни разу не повлияли на шанс попадания`);
+  check(typeof elements.convoyEta.textContent === 'string' && elements.convoyEta.textContent.length > 0, `игра ${index}: не рассчитан срок выхода конвоя`);
+
+  // Обнаружение должно раскрываться постепенно: после первого хода не все контакты подтверждены.
+  check(firstTurnLevels && firstTurnLevels.some(level => level < 3), `игра ${index}: обнаружение не ступенчатое (уровни после 1-го хода: ${(firstTurnLevels || []).join(',')})`);
+  check(firstTurnLevels && firstTurnLevels.some(level => level > 0), `игра ${index}: за первый ход не появилось ни одного контакта`);
+
+  const finished = state.done, finishedTurn = state.turn;
+  const title = elements.resultTitle?.textContent || state.pendingScore?.title || (finished ? (state.lastOutcome || 'завершено') : 'лимит ходов');
+  const sunk = state.sunk;
+  elements.restartBtn.listeners.click[0]();
+  check(state.done === false, `игра ${index}: после перезапуска партия осталась завершённой`);
+  check(elements.missionStatus.textContent === 'В ХОДУ', `игра ${index}: плашка статуса не сброшена («${elements.missionStatus.textContent}»)`);
+  const resetLevels = state.ships.filter(s => s.side === 'enemy').map(s => s.contactLevel);
+  const resetShips = state.ships.filter(s => s.side === 'enemy' && !s.battery && !s.warehouse && !s.post && !s.lighthouse).map(s => s.contactLevel);
+  const resetBattery = state.ships.find(s => s.battery)?.contactLevel;
+  check(resetShips.some(level => level >= 1), `игра ${index}: после перезапуска нет стартовых дымов (${resetShips.join(',')})`);
+  check(resetShips.every(level => level === 1), `игра ${index}: после перезапуска у кораблей ожидаются только дымы (${resetShips.join(',')})`);
+  check(resetBattery >= 2, `игра ${index}: после перезапуска батарея должна быть позицией (${resetBattery})`);
+  check(state.ships.filter(s => s.side === 'player').length === 3, `игра ${index}: после перезапуска неверный состав отряда`);
+
+  return { turns, done: finished, finishedTurn, title, sunk };
+}
+
+(async () => {
+  await navigationTest();
+  for (let i = 1; i <= GAMES; i++) {
+    const result = await playGame(i);
+    console.log(`игра ${i}: ${result.turns} ходов, завершена: ${result.done ? 'да' : 'нет'}${result.done ? `, итог «${result.title}», потоплено транспортов: ${result.sunk}` : ''}`);
+  }
+  if (problems.length) {
+    console.error(`\nНайдено проблем: ${problems.length}`);
+    problems.slice(0, 25).forEach(p => console.error(' - ' + p));
+    process.exit(1);
+  }
+  console.log('\nПроверки пройдены: координаты, корпус, курс, столкновения, обнаружение, перезапуск.');
+})().catch(error => { console.error(error); process.exit(1); });

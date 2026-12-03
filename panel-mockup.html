@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Мокап · панель командования</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #101820;
+      --panel: #17232c;
+      --panel2: #1b2a34;
+      --line: #293a45;
+      --muted: #83949e;
+      --text: #e7eff1;
+      --mint: #53d8bd;
+      --red: #f07878;
+      --gold: #e3b96f;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(ellipse at 48% -20%, #20323b 0, transparent 52%), var(--bg);
+      color: var(--text);
+      font-family: Manrope, system-ui, sans-serif;
+    }
+    .page {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 28px 24px 48px;
+    }
+    .eyebrow {
+      font: 500 10px 'DM Mono', monospace;
+      letter-spacing: .14em;
+      color: #82959e;
+    }
+    h1 {
+      font-size: 24px;
+      letter-spacing: -.04em;
+      margin: 6px 0 8px;
+    }
+    .lead {
+      margin: 0 0 22px;
+      color: #a7b8bc;
+      font-size: 13px;
+      line-height: 1.55;
+      max-width: 62ch;
+    }
+    .compare {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 820px) {
+      .compare { grid-template-columns: 1fr; }
+    }
+    .col-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .col-label h2 {
+      margin: 0;
+      font-size: 12px;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .badge {
+      font: 9px 'DM Mono', monospace;
+      letter-spacing: .08em;
+      border: 1px solid #456359;
+      color: var(--mint);
+      border-radius: 99px;
+      padding: 4px 7px;
+    }
+    .badge.old {
+      border-color: #5a4a3a;
+      color: var(--gold);
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .card-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .card-title h3 {
+      margin: 0;
+      font-size: 12px;
+    }
+    .fleet-count {
+      font: 9px 'DM Mono', monospace;
+      letter-spacing: .08em;
+      color: var(--muted);
+    }
+    label {
+      display: block;
+      color: #9cafb5;
+      font-size: 10px;
+      margin: 10px 0;
+    }
+    select, .fake-select {
+      display: block;
+      width: 100%;
+      margin-top: 5px;
+      border: 1px solid #38505b;
+      border-radius: 6px;
+      background: #20323b;
+      color: #e7eff1;
+      padding: 8px;
+      font: 10px Manrope, sans-serif;
+    }
+    select:disabled, .fake-select.disabled {
+      opacity: .35;
+    }
+    .old-stack label { opacity: .72; }
+    .note {
+      display: block;
+      margin-top: 12px;
+      color: #83949e;
+      font-size: 9px;
+      line-height: 1.5;
+    }
+
+    /* Proposed panel */
+    .ship-switch {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .ship-chip {
+      border: 1px solid #30434d;
+      background: #14212a;
+      border-radius: 8px;
+      padding: 8px 8px 7px;
+      cursor: pointer;
+      text-align: left;
+      color: inherit;
+      font: inherit;
+    }
+    .ship-chip:hover { border-color: #3b5d58; }
+    .ship-chip.active {
+      border-color: var(--mint);
+      box-shadow: 0 0 0 1px #53d8bd33;
+      background: #1a3032;
+    }
+    .ship-chip b {
+      display: block;
+      font-size: 10px;
+      margin-bottom: 3px;
+    }
+    .ship-chip small {
+      display: block;
+      font: 8px 'DM Mono', monospace;
+      color: var(--muted);
+      letter-spacing: .04em;
+    }
+    .ship-chip .mark {
+      color: var(--gold);
+    }
+
+    .status-strip {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: center;
+      padding: 10px 11px;
+      margin-bottom: 12px;
+      border: 1px solid #2a3b44;
+      border-radius: 8px;
+      background: #14242c;
+    }
+    .status-strip strong {
+      display: block;
+      font-size: 11px;
+    }
+    .status-strip span {
+      display: block;
+      margin-top: 3px;
+      font-size: 10px;
+      color: #9cafb5;
+      line-height: 1.4;
+    }
+    .status-strip .pill {
+      font: 8px 'DM Mono', monospace;
+      letter-spacing: .06em;
+      color: var(--mint);
+      border: 1px solid #456359;
+      border-radius: 99px;
+      padding: 4px 7px;
+      white-space: nowrap;
+    }
+
+    .section {
+      padding-top: 4px;
+    }
+    .section + .section {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid #2a3b44;
+    }
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 2px;
+    }
+    .section-head b {
+      font-size: 10px;
+      color: #c5d4d7;
+    }
+    .section-head em {
+      font: 8px 'DM Mono', monospace;
+      font-style: normal;
+      color: var(--muted);
+      letter-spacing: .06em;
+    }
+
+    .field-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0 10px;
+    }
+    .field-grid label { margin-top: 8px; }
+
+    .locked {
+      margin-top: 8px;
+      padding: 9px 10px;
+      border-left: 2px solid #53d8bd;
+      background: #1b2a34;
+      color: #92aaa9;
+      font-size: 10px;
+      line-height: 1.45;
+    }
+    .locked strong { color: #d7e6e4; }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    button.secondary {
+      font: 600 9px Manrope, sans-serif;
+      border-radius: 6px;
+      padding: 8px 6px;
+      cursor: pointer;
+      background: #20323b;
+      border: 1px solid #38505b;
+      color: #d9e6e8;
+      line-height: 1.3;
+      white-space: normal;
+    }
+    button.secondary:disabled { opacity: .35; cursor: not-allowed; }
+    button.ghost {
+      width: 100%;
+      margin-top: 10px;
+      background: transparent;
+      border: 1px dashed #38505b;
+      color: #9cafb5;
+      font: 600 10px Manrope, sans-serif;
+      border-radius: 6px;
+      padding: 8px;
+      cursor: pointer;
+    }
+    .advanced {
+      display: none;
+      margin-top: 8px;
+    }
+    .advanced.open { display: block; }
+
+    .diff-note {
+      margin-top: 18px;
+      padding: 12px 14px;
+      border: 1px solid #344a53;
+      border-radius: 10px;
+      background: #14242c;
+      font-size: 12px;
+      line-height: 1.55;
+      color: #a9b9bf;
+    }
+    .diff-note b { color: var(--gold); }
+    .diff-note ul {
+      margin: 8px 0 0;
+      padding-left: 18px;
+    }
+    .diff-note li { margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="eyebrow">ПРОТОТИП UX · НЕ ИГРА</div>
+    <h1>Панель командования: было / стало</h1>
+    <p class="lead">
+      Слева — текущая стена из селектов. Справа — предложение: сначала корабль и роль,
+      потом только релевантные поля. Переключайте корабли, чтобы увидеть, как панель сжимается.
+    </p>
+
+    <div class="compare">
+      <div>
+        <div class="col-label">
+          <h2>Сейчас</h2>
+          <span class="badge old">9 СЕЛЕКТОВ</span>
+        </div>
+        <section class="card old-stack">
+          <div class="card-title">
+            <h3>Командование отрядом</h3>
+            <span class="fleet-count">не выбран</span>
+          </div>
+          <label>Флагман
+            <select disabled><option>Крейсер «Витязь» · флагман</option></select>
+          </label>
+          <label>Построение
+            <select disabled><option>Кильватерная колонна</option></select>
+          </label>
+          <label>Подчинение корабля
+            <select disabled><option>Следовать строем</option></select>
+          </label>
+          <label>Скорость
+            <select disabled><option>Крейсерская</option></select>
+          </label>
+          <label>Дистанция боя
+            <select disabled><option>Средняя — сбалансированно</option></select>
+          </label>
+          <label>Приоритет огня
+            <select disabled><option>По приказу совета</option></select>
+          </label>
+          <label>Вооружение
+            <select disabled><option>Артиллерия</option></select>
+          </label>
+          <label>Тип снаряда
+            <select disabled><option>Фугасный (шимоза)</option></select>
+          </label>
+          <label>Повреждения
+            <select disabled><option>Маневрировать по приказу</option></select>
+          </label>
+          <small class="note">Все поля всегда на экране, даже если для выбранного корабля они недоступны или бессмысленны.</small>
+        </section>
+      </div>
+
+      <div>
+        <div class="col-label">
+          <h2>Предложение</h2>
+          <span class="badge" id="fieldCount">4 ПОЛЯ</span>
+        </div>
+        <section class="card">
+          <div class="card-title">
+            <h3>Командование</h3>
+            <span class="fleet-count" id="modeLabel">флагман · строй</span>
+          </div>
+
+          <div class="ship-switch" role="tablist" aria-label="Выбор корабля">
+            <button class="ship-chip active" data-ship="p1" type="button">
+              <b>Витязь <span class="mark">⚑</span></b>
+              <small>ФЛАГМАН</small>
+            </button>
+            <button class="ship-chip" data-ship="p2" type="button">
+              <b>Рюрик</b>
+              <small>В СТРОЮ</small>
+            </button>
+            <button class="ship-chip" data-ship="p3" type="button">
+              <b>Сокол</b>
+              <small>МИНОНОСЕЦ</small>
+            </button>
+          </div>
+
+          <div class="status-strip">
+            <div>
+              <strong id="shipTitle">Крейсер «Витязь»</strong>
+              <span id="shipHint">Курс прокладывается на карте. Остальные держат места в кильватере.</span>
+            </div>
+            <div class="pill" id="rolePill">ФЛАГМАН</div>
+          </div>
+
+          <div class="section" id="fleetSection">
+            <div class="section-head"><b>Отряд</b><em>ОБЩЕЕ</em></div>
+            <div class="field-grid">
+              <label>Флагман
+                <select id="flagship"><option>Витязь</option><option>Рюрик</option><option>Сокол</option></select>
+              </label>
+              <label>Строй
+                <select id="formation">
+                  <option value="column">Кильватер</option>
+                  <option value="abreast">Фронт</option>
+                  <option value="loose">Рассыпной</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="section" id="maneuverSection">
+            <div class="section-head"><b>Манёвр</b><em id="maneuverTag">АКТИВНО</em></div>
+            <div id="maneuverFields" class="field-grid">
+              <label>Скорость
+                <select><option>Крейсерская</option><option>Экономный</option><option>Полный ход</option></select>
+              </label>
+              <label>Дистанция
+                <select><option>Средняя</option><option>Дальняя</option><option>Ближняя</option></select>
+              </label>
+            </div>
+            <div id="maneuverLocked" class="locked" hidden>
+              <strong>Курс и скорость задаёт флагман.</strong><br>
+              «Рюрик» удерживает место в строю. Для своего маршрута отделите корабль.
+            </div>
+          </div>
+
+          <div class="section" id="dutySection" hidden>
+            <div class="section-head"><b>Задание миноносца</b><em>ТОЛЬКО «СОКОЛ»</em></div>
+            <label>Подчинение
+              <select id="duty">
+                <option value="formation">Следовать строем</option>
+                <option value="escort">Охранять флагмана</option>
+                <option value="individual">Индивидуальный курс</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="section" id="fireSection">
+            <div class="section-head"><b>Огонь</b><em>ВСЕГДА</em></div>
+            <div class="field-grid" id="fireGrid">
+              <label>Приоритет
+                <select><option>По совету</option><option>Транспорты</option><option>Охранение</option><option>Батарея</option></select>
+              </label>
+              <label>Снаряд
+                <select><option>Фугасный</option><option>Бронебойный</option></select>
+              </label>
+              <label id="weaponLabel" hidden>Вооружение
+                <select><option>Артиллерия</option><option>Торпеды</option></select>
+              </label>
+            </div>
+            <div class="actions">
+              <button class="secondary" type="button" id="focusBtn" disabled>Передать цель группе</button>
+              <button class="secondary" type="button" disabled>Снять приоритет</button>
+            </div>
+          </div>
+
+          <button class="ghost" type="button" id="advToggle">Ещё · повреждения и автоотход</button>
+          <div class="advanced" id="advanced">
+            <label>Повреждения
+              <select>
+                <option>Маневрировать по приказу</option>
+                <option>Автоотход при критических</option>
+              </select>
+            </label>
+          </div>
+
+          <small class="note" id="footerNote">На карте: клик — точка курса флагмана. Клик по опознанному противнику — цель огня.</small>
+        </section>
+      </div>
+    </div>
+
+    <div class="diff-note">
+      <b>Что меняется по смыслу</b>
+      <ul>
+        <li>Корабль выбирается чипами сверху — это и есть «контекст» панели.</li>
+        <li>Манёвр скрыт у кораблей в строю; огонь остаётся.</li>
+        <li>«Подчинение» и «Торпеды» появляются только у миноносца.</li>
+        <li>«Повреждения» уходят под раскрытие — редко меняется в бою.</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    const chips = [...document.querySelectorAll('.ship-chip')];
+    const duty = document.getElementById('duty');
+    const formation = document.getElementById('formation');
+    const advToggle = document.getElementById('advToggle');
+    const advanced = document.getElementById('advanced');
+
+    const copy = {
+      p1: {
+        title: 'Крейсер «Витязь»',
+        hint: 'Курс прокладывается на карте. Остальные держат места в кильватере.',
+        pill: 'ФЛАГМАН',
+        mode: 'флагман · строй',
+        fields: 5,
+        maneuver: 'active',
+        duty: false,
+        weapon: false,
+        focus: false,
+        footer: 'На карте: клик — точка курса флагмана. Клик по опознанному противнику — цель огня.'
+      },
+      p2: {
+        title: 'Крейсер «Рюрик»',
+        hint: 'Следует в кильватере за флагманом. Можно менять только огонь.',
+        pill: 'В СТРОЮ',
+        mode: 'подчинённый · строй',
+        fields: 2,
+        maneuver: 'locked',
+        duty: false,
+        weapon: false,
+        focus: false,
+        footer: 'Чтобы задать свой курс, отделите «Рюрик» в рассыпной строй или индивидуальное задание.'
+      },
+      p3: {
+        title: 'Миноносец «Сокол»',
+        hint: 'Можно оставить в строю, поставить в охранение или отправить своим курсом.',
+        pill: 'МИНОНОСЕЦ',
+        mode: 'миноносец · гибко',
+        fields: 4,
+        maneuver: 'depends',
+        duty: true,
+        weapon: true,
+        focus: false,
+        footer: 'Торпеды доступны только «Соколу». Сектор — носовой; иначе аппараты не наводятся.'
+      }
+    };
+
+    function render(id) {
+      const cfg = copy[id];
+      document.getElementById('shipTitle').textContent = cfg.title;
+      document.getElementById('shipHint').textContent = cfg.hint;
+      document.getElementById('rolePill').textContent = cfg.pill;
+      document.getElementById('modeLabel').textContent = cfg.mode;
+      document.getElementById('fieldCount').textContent = cfg.fields + ' ПОЛЯ';
+      document.getElementById('footerNote').textContent = cfg.footer;
+      document.getElementById('dutySection').hidden = !cfg.duty;
+      document.getElementById('weaponLabel').hidden = !cfg.weapon;
+      document.getElementById('focusBtn').disabled = !cfg.focus;
+
+      const dutyVal = duty.value;
+      let maneuver = cfg.maneuver;
+      if (cfg.maneuver === 'depends') {
+        maneuver = dutyVal === 'individual' ? 'active' : 'locked';
+        document.getElementById('fieldCount').textContent =
+          (dutyVal === 'individual' ? 6 : 4) + ' ПОЛЯ';
+        document.getElementById('shipHint').textContent =
+          dutyVal === 'individual'
+            ? 'Отделён для самостоятельного задания: курс и скорость свои.'
+            : dutyVal === 'escort'
+              ? 'Держит охранный пеленг у флагмана. Огонь настраивается отдельно.'
+              : 'Идёт в общем строю. Можно отделить или назначить охранение.';
+      }
+
+      const locked = maneuver === 'locked';
+      document.getElementById('maneuverFields').hidden = locked;
+      document.getElementById('maneuverLocked').hidden = !locked;
+      document.getElementById('maneuverTag').textContent = locked ? 'ЗАДАЁТ ФЛАГМАН' : 'АКТИВНО';
+
+      if (id === 'p2') {
+        document.getElementById('maneuverLocked').innerHTML =
+          '<strong>Курс и скорость задаёт флагман.</strong><br>«Рюрик» удерживает место в строю. Для своего маршрута отделите корабль.';
+      } else if (id === 'p3' && locked) {
+        document.getElementById('maneuverLocked').innerHTML =
+          '<strong>Манёвр связан с флагманом.</strong><br>Смените задание на «Индивидуальный курс», чтобы прокладывать точки на карте.';
+      }
+    }
+
+    chips.forEach(chip => {
+      chip.addEventListener('click', () => {
+        chips.forEach(c => c.classList.toggle('active', c === chip));
+        render(chip.dataset.ship);
+      });
+    });
+
+    duty.addEventListener('change', () => {
+      const active = document.querySelector('.ship-chip.active');
+      if (active) render(active.dataset.ship);
+    });
+
+    formation.addEventListener('change', () => {
+      const active = document.querySelector('.ship-chip.active');
+      if (!active) return;
+      if (formation.value === 'loose') {
+        copy.p2.maneuver = 'active';
+        copy.p2.hint = 'Рассыпной строй: свой курс, пока флагман в радиусе связи.';
+        copy.p2.pill = 'СВОЙ КУРС';
+        copy.p2.fields = 4;
+      } else {
+        copy.p2.maneuver = 'locked';
+        copy.p2.hint = 'Следует в кильватере за флагманом. Можно менять только огонь.';
+        copy.p2.pill = 'В СТРОЮ';
+        copy.p2.fields = 2;
+      }
+      render(active.dataset.ship);
+    });
+
+    advToggle.addEventListener('click', () => {
+      const open = advanced.classList.toggle('open');
+      advToggle.textContent = open ? 'Скрыть · повреждения и автоотход' : 'Ещё · повреждения и автоотход';
+    });
+
+    render('p1');
+  </script>
+</body>
+</html>

@@ -1,0 +1,1644 @@
+{
+  "savedAt": "2026-12-02T09:21:01.391Z",
+  "outcome": "success",
+  "turns": 5,
+  "doctrine": "convoy",
+  "destroyerMission": "divert",
+  "sunk": 2,
+  "extracted": [
+    "p2"
+  ],
+  "hpLedger": {
+    "e2": {
+      "name": "Эсминец «Харусамэ»",
+      "side": "enemy",
+      "maxHp": 11,
+      "lost": 4,
+      "healed": 4,
+      "events": [
+        {
+          "turn": 1,
+          "delta": -4,
+          "reason": "ФУГ с «Сокол» · руль",
+          "hp": 7
+        },
+        {
+          "turn": 1,
+          "delta": 2,
+          "reason": "аварийный ремонт",
+          "hp": 9
+        },
+        {
+          "turn": 2,
+          "delta": 2,
+          "reason": "аварийный ремонт",
+          "hp": 11
+        }
+      ]
+    },
+    "p3": {
+      "name": "Миноносец «Сокол»",
+      "side": "player",
+      "maxHp": 12,
+      "lost": 8,
+      "healed": 7,
+      "events": [
+        {
+          "turn": 1,
+          "delta": -1,
+          "reason": "ФУГ с «Харусамэ» · носовое орудие",
+          "hp": 11
+        },
+        {
+          "turn": 1,
+          "delta": 1,
+          "reason": "аварийный ремонт",
+          "hp": 12
+        },
+        {
+          "turn": 2,
+          "delta": -1,
+          "reason": "ФУГ с «Харусамэ» · кормовое орудие",
+          "hp": 10
+        },
+        {
+          "turn": 2,
+          "delta": -1,
+          "reason": "ФУГ с «Икадзути» · кормовое орудие",
+          "hp": 9
+        },
+        {
+          "turn": 2,
+          "delta": -1,
+          "reason": "ФУГ с «Харусамэ» · кормовое орудие",
+          "hp": 8
+        },
+        {
+          "turn": 2,
+          "delta": 2,
+          "reason": "аварийный ремонт",
+          "hp": 10
+        },
+        {
+          "turn": 3,
+          "delta": -1,
+          "reason": "ФУГ с «Икадзути» · надстройки",
+          "hp": 9
+        },
+        {
+          "turn": 3,
+          "delta": -1,
+          "reason": "ФУГ с «Харусамэ» · кормовое орудие",
+          "hp": 8
+        },
+        {
+          "turn": 3,
+          "delta": -1,
+          "reason": "ФУГ с «Харусамэ» · кормовое орудие",
+          "hp": 7
+        },
+        {
+          "turn": 3,
+          "delta": -1,
+          "reason": "ФУГ с «Икадзути» · борт выше ватерлинии",
+          "hp": 6
+        },
+        {
+          "turn": 3,
+          "delta": 2,
+          "reason": "аварийный ремонт",
+          "hp": 7
+        },
+        {
+          "turn": 4,
+          "delta": 2,
+          "reason": "аварийный ремонт",
+          "hp": 9
+        }
+      ]
+    },
+    "e1": {
+      "name": "Эсминец «Икадзути»",
+      "side": "enemy",
+      "maxHp": 12,
+      "lost": 5,
+      "healed": 5,
+      "events": [
+        {
+          "turn": 2,
+          "delta": -3,
+          "reason": "ФУГ с «Сокол» · борт выше ватерлинии",
+          "hp": 9
+        },
+        {
+          "turn": 2,
+          "delta": 2,
+          "reason": "аварийный ремонт",
+          "hp": 11
+        },
+        {
+          "turn": 3,
+          "delta": 1,
+          "reason": "аварийный ремонт",
+          "hp": 12
+        },
+        {
+          "turn": 4,
+          "delta": -1,
+          "reason": "ФУГ с «Рюрик» · руль",
+          "hp": 11
+        },
+        {
+          "turn": 4,
+          "delta": -1,
+          "reason": "затопление",
+          "hp": 10
+        },
+        {
+          "turn": 4,
+          "delta": 2,
+          "reason": "аварийный ремонт",
+          "hp": 12
+        }
+      ]
+    },
+    "t1": {
+      "name": "Транспорт",
+      "side": "enemy",
+      "maxHp": 6,
+      "lost": 6,
+      "healed": 0,
+      "events": [
+        {
+          "turn": 3,
+          "delta": -6,
+          "reason": "ФУГ с «Витязь» · борт ниже ватерлинии",
+          "hp": 0
+        }
+      ]
+    },
+    "t3": {
+      "name": "Транспорт",
+      "side": "enemy",
+      "maxHp": 6,
+      "lost": 6,
+      "healed": 0,
+      "events": [
+        {
+          "turn": 4,
+          "delta": -6,
+          "reason": "ФУГ с «Рюрик» · надстройки",
+          "hp": 0
+        }
+      ]
+    },
+    "p1": {
+      "name": "Крейсер «Витязь»",
+      "side": "player",
+      "maxHp": 28,
+      "lost": 1,
+      "healed": 1,
+      "events": [
+        {
+          "turn": 4,
+          "delta": -1,
+          "reason": "ФУГ с «Цусима» · надстройки",
+          "hp": 27
+        },
+        {
+          "turn": 4,
+          "delta": 1,
+          "reason": "аварийный ремонт",
+          "hp": 28
+        }
+      ]
+    }
+  },
+  "log": [
+    {
+      "turn": 1,
+      "kind": "decision",
+      "text": "Крейсер «Витязь»: приказ · formation/fast/close/manual · курс 3 точ. · поз. 2,14 · HP 28/28",
+      "t": 1796203121379,
+      "shipId": "p1",
+      "label": "приказ"
+    },
+    {
+      "turn": 1,
+      "kind": "decision",
+      "text": "Крейсер «Рюрик»: приказ · formation/fast/close/manual · курс 0 точ. · поз. 2,20 · HP 30/30",
+      "t": 1796203121379,
+      "shipId": "p2",
+      "label": "приказ"
+    },
+    {
+      "turn": 1,
+      "kind": "decision",
+      "text": "Миноносец «Сокол»: приказ · individual/fast/far/withdraw · курс 3 точ. · поз. 2,16 · HP 12/12",
+      "t": 1796203121379,
+      "shipId": "p3",
+      "label": "приказ"
+    },
+    {
+      "turn": 1,
+      "kind": "ai",
+      "text": "Эсминец «Икадзути»: в линии · поз. 14,12 · HP 12/12",
+      "t": 1796203121379,
+      "shipId": "e1"
+    },
+    {
+      "turn": 1,
+      "kind": "ai",
+      "text": "Эсминец «Харусамэ»: в линии · поз. 14,20 · HP 11/11",
+      "t": 1796203121379,
+      "shipId": "e2"
+    },
+    {
+      "turn": 1,
+      "kind": "damage",
+      "text": "Эсминец «Харусамэ»: -4 HP · ФУГ с «Сокол» · руль (стало 7/11)",
+      "t": 1796203137867,
+      "shipId": "e2",
+      "delta": -4,
+      "reason": "ФУГ с «Сокол» · руль"
+    },
+    {
+      "turn": 1,
+      "kind": "damage",
+      "text": "Миноносец «Сокол»: -1 HP · ФУГ с «Харусамэ» · носовое орудие (стало 11/12)",
+      "t": 1796203138453,
+      "shipId": "p3",
+      "delta": -1,
+      "reason": "ФУГ с «Харусамэ» · носовое орудие"
+    },
+    {
+      "turn": 1,
+      "kind": "withdraw",
+      "text": "Миноносец «Сокол»: автоотход к зоне на весте (критично)",
+      "t": 1796203139515,
+      "shipId": "p3"
+    },
+    {
+      "turn": 1,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ-1,0 → 8,23",
+      "t": 1796203139516,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": -1,
+      "dy": 0,
+      "towardEnemy": false,
+      "escapeWest": true
+    },
+    {
+      "turn": 1,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ-1,0 → 7,23",
+      "t": 1796203141010,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": -1,
+      "dy": 0,
+      "towardEnemy": false,
+      "escapeWest": true
+    },
+    {
+      "turn": 1,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ-1,0 → 6,23",
+      "t": 1796203142510,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": -1,
+      "dy": 0,
+      "towardEnemy": false,
+      "escapeWest": true
+    },
+    {
+      "turn": 1,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ-1,0 → 5,23",
+      "t": 1796203144009,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": -1,
+      "dy": 0,
+      "towardEnemy": false,
+      "escapeWest": true
+    },
+    {
+      "turn": 1,
+      "kind": "heal",
+      "text": "Миноносец «Сокол»: +1 HP · аварийный ремонт (стало 12/12)",
+      "t": 1796203145547,
+      "shipId": "p3",
+      "delta": 1,
+      "reason": "аварийный ремонт"
+    },
+    {
+      "turn": 1,
+      "kind": "repair",
+      "text": "Миноносец «Сокол»: Пожар потушен",
+      "t": 1796203145551,
+      "shipId": "p3"
+    },
+    {
+      "turn": 1,
+      "kind": "heal",
+      "text": "Эсминец «Харусамэ»: +2 HP · аварийный ремонт (стало 9/11)",
+      "t": 1796203145555,
+      "shipId": "e2",
+      "delta": 2,
+      "reason": "аварийный ремонт"
+    },
+    {
+      "turn": 1,
+      "kind": "decision",
+      "text": "Крейсер «Витязь»: итог хода · formation/fast/close/manual · курс 2 точ. · поз. 11,15 · HP 28/28",
+      "t": 1796203145568,
+      "shipId": "p1",
+      "label": "итог хода"
+    },
+    {
+      "turn": 1,
+      "kind": "decision",
+      "text": "Крейсер «Рюрик»: итог хода · formation/fast/close/manual · курс 0 точ. · поз. 6,15 · HP 30/30",
+      "t": 1796203145568,
+      "shipId": "p2",
+      "label": "итог хода"
+    },
+    {
+      "turn": 1,
+      "kind": "decision",
+      "text": "Миноносец «Сокол»: итог хода · individual/fast/far/withdraw · АВТООТХОД · курс 2 точ. · поз. 5,23 · HP 12/12",
+      "t": 1796203145568,
+      "shipId": "p3",
+      "label": "итог хода"
+    },
+    {
+      "turn": 1,
+      "kind": "ai",
+      "text": "Эсминец «Икадзути»: в линии · поз. 8,22 · HP 12/12",
+      "t": 1796203145568,
+      "shipId": "e1"
+    },
+    {
+      "turn": 1,
+      "kind": "ai",
+      "text": "Эсминец «Харусамэ»: в линии · поз. 9,28 · HP 9/11",
+      "t": 1796203145568,
+      "shipId": "e2"
+    },
+    {
+      "turn": 2,
+      "kind": "decision",
+      "text": "Крейсер «Витязь»: приказ · individual/fast/far/withdraw · АВТООТХОД · курс 2 точ. · поз. 11,15 · HP 28/28",
+      "t": 1796203155047,
+      "shipId": "p1",
+      "label": "приказ"
+    },
+    {
+      "turn": 2,
+      "kind": "decision",
+      "text": "Крейсер «Рюрик»: приказ · individual/fast/far/withdraw · АВТООТХОД · курс 2 точ. · поз. 6,15 · HP 30/30",
+      "t": 1796203155047,
+      "shipId": "p2",
+      "label": "приказ"
+    },
+    {
+      "turn": 2,
+      "kind": "decision",
+      "text": "Миноносец «Сокол»: приказ · individual/fast/close/withdraw · АВТООТХОД · курс 2 точ. · поз. 5,23 · HP 12/12",
+      "t": 1796203155047,
+      "shipId": "p3",
+      "label": "приказ"
+    },
+    {
+      "turn": 2,
+      "kind": "ai",
+      "text": "Эсминец «Икадзути»: в линии · поз. 8,22 · HP 12/12",
+      "t": 1796203155047,
+      "shipId": "e1"
+    },
+    {
+      "turn": 2,
+      "kind": "ai",
+      "text": "Эсминец «Харусамэ»: в линии · поз. 9,28 · HP 9/11",
+      "t": 1796203155048,
+      "shipId": "e2"
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Крейсер «Витязь»: отход Δ-1,-1 → 10,14",
+      "t": 1796203155062,
+      "shipId": "p1",
+      "shipName": "Крейсер «Витязь»",
+      "dx": -1,
+      "dy": -1,
+      "towardEnemy": false,
+      "escapeWest": true
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Крейсер «Рюрик»: отход Δ-1,0 → 5,15",
+      "t": 1796203155062,
+      "shipId": "p2",
+      "shipName": "Крейсер «Рюрик»",
+      "dx": -1,
+      "dy": 0,
+      "towardEnemy": false,
+      "escapeWest": true
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ-1,0 → 4,23",
+      "t": 1796203155062,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": -1,
+      "dy": 0,
+      "towardEnemy": false,
+      "escapeWest": true
+    },
+    {
+      "turn": 2,
+      "kind": "damage",
+      "text": "Эсминец «Икадзути»: -3 HP · ФУГ с «Сокол» · борт выше ватерлинии (стало 9/12)",
+      "t": 1796203155401,
+      "shipId": "e1",
+      "delta": -3,
+      "reason": "ФУГ с «Сокол» · борт выше ватерлинии"
+    },
+    {
+      "turn": 2,
+      "kind": "damage",
+      "text": "Миноносец «Сокол»: -1 HP · ФУГ с «Харусамэ» · кормовое орудие (стало 10/12)",
+      "t": 1796203155627,
+      "shipId": "p3",
+      "delta": -1,
+      "reason": "ФУГ с «Харусамэ» · кормовое орудие"
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ-1,0 → 3,23",
+      "t": 1796203156560,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": -1,
+      "dy": 0,
+      "towardEnemy": false,
+      "escapeWest": true
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Крейсер «Витязь»: отход Δ-1,-1 → 9,13",
+      "t": 1796203157725,
+      "shipId": "p1",
+      "shipName": "Крейсер «Витязь»",
+      "dx": -1,
+      "dy": -1,
+      "towardEnemy": false,
+      "escapeWest": true
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Крейсер «Рюрик»: отход Δ-1,0 → 4,15",
+      "t": 1796203157726,
+      "shipId": "p2",
+      "shipName": "Крейсер «Рюрик»",
+      "dx": -1,
+      "dy": 0,
+      "towardEnemy": false,
+      "escapeWest": true
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ-1,0 → 2,23",
+      "t": 1796203158059,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": -1,
+      "dy": 0,
+      "towardEnemy": false,
+      "escapeWest": true
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ-1,0 → 1,23",
+      "t": 1796203159559,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": -1,
+      "dy": 0,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Крейсер «Витязь»: отход Δ-1,-1 → 8,12",
+      "t": 1796203160393,
+      "shipId": "p1",
+      "shipName": "Крейсер «Витязь»",
+      "dx": -1,
+      "dy": -1,
+      "towardEnemy": false,
+      "escapeWest": true
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Крейсер «Рюрик»: отход Δ-1,0 → 3,15",
+      "t": 1796203160393,
+      "shipId": "p2",
+      "shipName": "Крейсер «Рюрик»",
+      "dx": -1,
+      "dy": 0,
+      "towardEnemy": false,
+      "escapeWest": true
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ-1,1 → 0,24",
+      "t": 1796203161059,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": -1,
+      "dy": 1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,1 → 0,25",
+      "t": 1796203162560,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": 1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Крейсер «Витязь»: отход Δ-1,-1 → 7,11",
+      "t": 1796203163059,
+      "shipId": "p1",
+      "shipName": "Крейсер «Витязь»",
+      "dx": -1,
+      "dy": -1,
+      "towardEnemy": false,
+      "escapeWest": true
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Крейсер «Рюрик»: отход Δ-1,0 → 2,15",
+      "t": 1796203163060,
+      "shipId": "p2",
+      "shipName": "Крейсер «Рюрик»",
+      "dx": -1,
+      "dy": 0,
+      "towardEnemy": false,
+      "escapeWest": true
+    },
+    {
+      "turn": 2,
+      "kind": "damage",
+      "text": "Миноносец «Сокол»: -1 HP · ФУГ с «Икадзути» · кормовое орудие (стало 9/12)",
+      "t": 1796203163777,
+      "shipId": "p3",
+      "delta": -1,
+      "reason": "ФУГ с «Икадзути» · кормовое орудие"
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,1 → 0,26",
+      "t": 1796203164092,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": 1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 2,
+      "kind": "damage",
+      "text": "Миноносец «Сокол»: -1 HP · ФУГ с «Харусамэ» · кормовое орудие (стало 8/12)",
+      "t": 1796203164196,
+      "shipId": "p3",
+      "delta": -1,
+      "reason": "ФУГ с «Харусамэ» · кормовое орудие"
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,1 → 0,27",
+      "t": 1796203165593,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": 1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw",
+      "text": "Крейсер «Витязь»: автоотход снят — вне огня",
+      "t": 1796203165764,
+      "shipId": "p1"
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Крейсер «Рюрик»: отход Δ-1,0 → 1,15",
+      "t": 1796203165765,
+      "shipId": "p2",
+      "shipName": "Крейсер «Рюрик»",
+      "dx": -1,
+      "dy": 0,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,1 → 0,28",
+      "t": 1796203167093,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": 1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Крейсер «Рюрик»: отход Δ-1,-1 → 0,14",
+      "t": 1796203168426,
+      "shipId": "p2",
+      "shipName": "Крейсер «Рюрик»",
+      "dx": -1,
+      "dy": -1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,-1 → 0,27",
+      "t": 1796203168593,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": -1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,1 → 0,28",
+      "t": 1796203170092,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": 1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw",
+      "text": "Крейсер «Рюрик»: автоотход снят — вне огня",
+      "t": 1796203171098,
+      "shipId": "p2"
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,1 → 0,29",
+      "t": 1796203171609,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": 1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,-1 → 0,28",
+      "t": 1796203173109,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": -1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,1 → 0,29",
+      "t": 1796203174609,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": 1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,-1 → 0,28 · сближение с угрозой!",
+      "t": 1796203176109,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": -1,
+      "towardEnemy": true,
+      "escapeWest": false
+    },
+    {
+      "turn": 2,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,1 → 0,29",
+      "t": 1796203177609,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": 1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 2,
+      "kind": "repair",
+      "text": "Крейсер «Витязь»: машины дают ход до 16 уз.",
+      "t": 1796203179156,
+      "shipId": "p1"
+    },
+    {
+      "turn": 2,
+      "kind": "heal",
+      "text": "Миноносец «Сокол»: +2 HP · аварийный ремонт (стало 10/12)",
+      "t": 1796203179167,
+      "shipId": "p3",
+      "delta": 2,
+      "reason": "аварийный ремонт"
+    },
+    {
+      "turn": 2,
+      "kind": "repair",
+      "text": "Миноносец «Сокол»: Пожар потушен",
+      "t": 1796203179173,
+      "shipId": "p3"
+    },
+    {
+      "turn": 2,
+      "kind": "heal",
+      "text": "Эсминец «Икадзути»: +2 HP · аварийный ремонт (стало 11/12)",
+      "t": 1796203179179,
+      "shipId": "e1",
+      "delta": 2,
+      "reason": "аварийный ремонт"
+    },
+    {
+      "turn": 2,
+      "kind": "repair",
+      "text": "Эсминец «Харусамэ»: Штуртросы исправлены, руль слушается",
+      "t": 1796203179187,
+      "shipId": "e2"
+    },
+    {
+      "turn": 2,
+      "kind": "heal",
+      "text": "Эсминец «Харусамэ»: +2 HP · аварийный ремонт (стало 11/11)",
+      "t": 1796203179196,
+      "shipId": "e2",
+      "delta": 2,
+      "reason": "аварийный ремонт"
+    },
+    {
+      "turn": 2,
+      "kind": "decision",
+      "text": "Крейсер «Витязь»: итог хода · individual/fast/far/withdraw · курс 1 точ. · поз. 6,15 · HP 28/28",
+      "t": 1796203179215,
+      "shipId": "p1",
+      "label": "итог хода"
+    },
+    {
+      "turn": 2,
+      "kind": "decision",
+      "text": "Крейсер «Рюрик»: итог хода · individual/fast/far/withdraw · курс 1 точ. · поз. 3,15 · HP 30/30",
+      "t": 1796203179215,
+      "shipId": "p2",
+      "label": "итог хода"
+    },
+    {
+      "turn": 2,
+      "kind": "decision",
+      "text": "Миноносец «Сокол»: итог хода · individual/fast/close/withdraw · АВТООТХОД · курс 2 точ. · поз. 0,29 · HP 10/12",
+      "t": 1796203179215,
+      "shipId": "p3",
+      "label": "итог хода"
+    },
+    {
+      "turn": 2,
+      "kind": "ai",
+      "text": "Эсминец «Икадзути»: в линии · поз. 0,25 · HP 11/12",
+      "t": 1796203179216,
+      "shipId": "e1"
+    },
+    {
+      "turn": 2,
+      "kind": "ai",
+      "text": "Эсминец «Харусамэ»: в линии · поз. 2,27 · HP 11/11",
+      "t": 1796203179216,
+      "shipId": "e2"
+    },
+    {
+      "turn": 3,
+      "kind": "decision",
+      "text": "Крейсер «Витязь»: приказ · individual/fast/far/withdraw · курс 1 точ. · поз. 6,15 · HP 28/28",
+      "t": 1796203199158,
+      "shipId": "p1",
+      "label": "приказ"
+    },
+    {
+      "turn": 3,
+      "kind": "decision",
+      "text": "Крейсер «Рюрик»: приказ · individual/fast/far/withdraw · курс 1 точ. · поз. 3,15 · HP 30/30",
+      "t": 1796203199159,
+      "shipId": "p2",
+      "label": "приказ"
+    },
+    {
+      "turn": 3,
+      "kind": "decision",
+      "text": "Миноносец «Сокол»: приказ · individual/fast/close/withdraw · АВТООТХОД · курс 2 точ. · поз. 0,29 · HP 10/12",
+      "t": 1796203199159,
+      "shipId": "p3",
+      "label": "приказ"
+    },
+    {
+      "turn": 3,
+      "kind": "ai",
+      "text": "Эсминец «Икадзути»: в линии · поз. 0,25 · HP 11/12",
+      "t": 1796203199159,
+      "shipId": "e1"
+    },
+    {
+      "turn": 3,
+      "kind": "ai",
+      "text": "Эсминец «Харусамэ»: в линии · поз. 2,27 · HP 11/11",
+      "t": 1796203199160,
+      "shipId": "e2"
+    },
+    {
+      "turn": 3,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,-1 → 0,28 · сближение с угрозой!",
+      "t": 1796203199203,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": -1,
+      "towardEnemy": true,
+      "escapeWest": false
+    },
+    {
+      "turn": 3,
+      "kind": "damage",
+      "text": "Миноносец «Сокол»: -1 HP · ФУГ с «Икадзути» · надстройки (стало 9/12)",
+      "t": 1796203199563,
+      "shipId": "p3",
+      "delta": -1,
+      "reason": "ФУГ с «Икадзути» · надстройки"
+    },
+    {
+      "turn": 3,
+      "kind": "damage",
+      "text": "Миноносец «Сокол»: -1 HP · ФУГ с «Харусамэ» · кормовое орудие (стало 8/12)",
+      "t": 1796203199632,
+      "shipId": "p3",
+      "delta": -1,
+      "reason": "ФУГ с «Харусамэ» · кормовое орудие"
+    },
+    {
+      "turn": 3,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,1 → 0,29",
+      "t": 1796203200708,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": 1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 3,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,-1 → 0,28 · сближение с угрозой!",
+      "t": 1796203202209,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": -1,
+      "towardEnemy": true,
+      "escapeWest": false
+    },
+    {
+      "turn": 3,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ1,0 → 1,28",
+      "t": 1796203203709,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 1,
+      "dy": 0,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 3,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ1,0 → 2,28",
+      "t": 1796203205209,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 1,
+      "dy": 0,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 3,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ-1,1 → 1,29",
+      "t": 1796203206709,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": -1,
+      "dy": 1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 3,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ1,-1 → 2,28",
+      "t": 1796203208225,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 1,
+      "dy": -1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 3,
+      "kind": "damage",
+      "text": "Миноносец «Сокол»: -1 HP · ФУГ с «Харусамэ» · кормовое орудие (стало 7/12)",
+      "t": 1796203208233,
+      "shipId": "p3",
+      "delta": -1,
+      "reason": "ФУГ с «Харусамэ» · кормовое орудие"
+    },
+    {
+      "turn": 3,
+      "kind": "damage",
+      "text": "Миноносец «Сокол»: -1 HP · ФУГ с «Икадзути» · борт выше ватерлинии (стало 6/12)",
+      "t": 1796203208325,
+      "shipId": "p3",
+      "delta": -1,
+      "reason": "ФУГ с «Икадзути» · борт выше ватерлинии"
+    },
+    {
+      "turn": 3,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,1 → 2,29",
+      "t": 1796203209725,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": 1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 3,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,-1 → 2,28 · сближение с угрозой!",
+      "t": 1796203211225,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": -1,
+      "towardEnemy": true,
+      "escapeWest": false
+    },
+    {
+      "turn": 3,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ-1,-1 → 1,27",
+      "t": 1796203212725,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": -1,
+      "dy": -1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 3,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ-1,0 → 0,27",
+      "t": 1796203214225,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": -1,
+      "dy": 0,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 3,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,-1 → 0,26",
+      "t": 1796203215742,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": -1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 3,
+      "kind": "damage",
+      "text": "Транспорт: -6 HP · ФУГ с «Витязь» · борт ниже ватерлинии (стало 0/6)",
+      "t": 1796203217140,
+      "shipId": "t1",
+      "delta": -6,
+      "reason": "ФУГ с «Витязь» · борт ниже ватерлинии"
+    },
+    {
+      "turn": 3,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,-1 → 0,25",
+      "t": 1796203217242,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": -1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 3,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,-1 → 0,24",
+      "t": 1796203218742,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": -1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 3,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,-1 → 0,23",
+      "t": 1796203220242,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": -1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 3,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,-1 → 0,22",
+      "t": 1796203221074,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": -1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 3,
+      "kind": "repair",
+      "text": "Крейсер «Витязь»: машины дают ход до 15 уз.",
+      "t": 1796203221123,
+      "shipId": "p1"
+    },
+    {
+      "turn": 3,
+      "kind": "heal",
+      "text": "Миноносец «Сокол»: +2 HP · аварийный ремонт (стало 7/12)",
+      "t": 1796203221142,
+      "shipId": "p3",
+      "delta": 2,
+      "reason": "аварийный ремонт"
+    },
+    {
+      "turn": 3,
+      "kind": "repair",
+      "text": "Миноносец «Сокол»: Пожар потушен",
+      "t": 1796203221155,
+      "shipId": "p3"
+    },
+    {
+      "turn": 3,
+      "kind": "heal",
+      "text": "Эсминец «Икадзути»: +1 HP · аварийный ремонт (стало 12/12)",
+      "t": 1796203221165,
+      "shipId": "e1",
+      "delta": 1,
+      "reason": "аварийный ремонт"
+    },
+    {
+      "turn": 3,
+      "kind": "decision",
+      "text": "Крейсер «Витязь»: итог хода · individual/fast/far/withdraw · курс 1 точ. · поз. 11,15 · HP 28/28",
+      "t": 1796203221190,
+      "shipId": "p1",
+      "label": "итог хода"
+    },
+    {
+      "turn": 3,
+      "kind": "decision",
+      "text": "Крейсер «Рюрик»: итог хода · individual/fast/far/withdraw · курс 0 точ. · поз. 9,20 · HP 30/30",
+      "t": 1796203221191,
+      "shipId": "p2",
+      "label": "итог хода"
+    },
+    {
+      "turn": 3,
+      "kind": "decision",
+      "text": "Миноносец «Сокол»: итог хода · individual/fast/close/withdraw · АВТООТХОД · ОТХОД · курс 2 точ. · поз. 0,22 · HP 7/12",
+      "t": 1796203221191,
+      "shipId": "p3",
+      "label": "итог хода"
+    },
+    {
+      "turn": 3,
+      "kind": "ai",
+      "text": "Эсминец «Икадзути»: отходит · поз. 1,28 · HP 12/12",
+      "t": 1796203221191,
+      "shipId": "e1"
+    },
+    {
+      "turn": 3,
+      "kind": "ai",
+      "text": "Эсминец «Харусамэ»: отходит · поз. 3,27 · HP 11/11",
+      "t": 1796203221191,
+      "shipId": "e2"
+    },
+    {
+      "turn": 4,
+      "kind": "decision",
+      "text": "Крейсер «Витязь»: приказ · individual/fast/far/withdraw · курс 1 точ. · поз. 11,15 · HP 28/28",
+      "t": 1796203242073,
+      "shipId": "p1",
+      "label": "приказ"
+    },
+    {
+      "turn": 4,
+      "kind": "decision",
+      "text": "Крейсер «Рюрик»: приказ · individual/fast/far/withdraw · курс 0 точ. · поз. 9,20 · HP 30/30",
+      "t": 1796203242074,
+      "shipId": "p2",
+      "label": "приказ"
+    },
+    {
+      "turn": 4,
+      "kind": "decision",
+      "text": "Миноносец «Сокол»: приказ · individual/fast/close/withdraw · АВТООТХОД · ОТХОД · курс 2 точ. · поз. 0,22 · HP 7/12",
+      "t": 1796203242074,
+      "shipId": "p3",
+      "label": "приказ"
+    },
+    {
+      "turn": 4,
+      "kind": "ai",
+      "text": "Эсминец «Икадзути»: отходит · поз. 1,28 · HP 12/12",
+      "t": 1796203242075,
+      "shipId": "e1"
+    },
+    {
+      "turn": 4,
+      "kind": "ai",
+      "text": "Эсминец «Харусамэ»: отходит · поз. 3,27 · HP 11/11",
+      "t": 1796203242075,
+      "shipId": "e2"
+    },
+    {
+      "turn": 4,
+      "kind": "ai",
+      "text": "Крейсер «Цусима»: в линии · поз. 22,0 · HP 20/20",
+      "t": 1796203242076,
+      "shipId": "reinforce-0"
+    },
+    {
+      "turn": 4,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,-1 → 0,21",
+      "t": 1796203242119,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": -1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 4,
+      "kind": "damage",
+      "text": "Транспорт: -6 HP · ФУГ с «Рюрик» · надстройки (стало 0/6)",
+      "t": 1796203242868,
+      "shipId": "t3",
+      "delta": -6,
+      "reason": "ФУГ с «Рюрик» · надстройки"
+    },
+    {
+      "turn": 4,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ1,0 → 1,21",
+      "t": 1796203245558,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 1,
+      "dy": 0,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 4,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ1,0 → 2,21",
+      "t": 1796203248974,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 1,
+      "dy": 0,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 4,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,-1 → 2,20",
+      "t": 1796203252424,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": -1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 4,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,-1 → 2,19",
+      "t": 1796203255857,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": -1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 4,
+      "kind": "damage",
+      "text": "Крейсер «Витязь»: -1 HP · ФУГ с «Цусима» · надстройки (стало 27/28)",
+      "t": 1796203259132,
+      "shipId": "p1",
+      "delta": -1,
+      "reason": "ФУГ с «Цусима» · надстройки"
+    },
+    {
+      "turn": 4,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,-1 → 2,18",
+      "t": 1796203259307,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": -1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 4,
+      "kind": "damage",
+      "text": "Эсминец «Икадзути»: -1 HP · ФУГ с «Рюрик» · руль (стало 11/12)",
+      "t": 1796203259693,
+      "shipId": "e1",
+      "delta": -1,
+      "reason": "ФУГ с «Рюрик» · руль"
+    },
+    {
+      "turn": 4,
+      "kind": "withdraw-step",
+      "text": "Миноносец «Сокол»: отход Δ0,-1 → 2,17",
+      "t": 1796203261194,
+      "shipId": "p3",
+      "shipName": "Миноносец «Сокол»",
+      "dx": 0,
+      "dy": -1,
+      "towardEnemy": false,
+      "escapeWest": false
+    },
+    {
+      "turn": 4,
+      "kind": "heal",
+      "text": "Крейсер «Витязь»: +1 HP · аварийный ремонт (стало 28/28)",
+      "t": 1796203261246,
+      "shipId": "p1",
+      "delta": 1,
+      "reason": "аварийный ремонт"
+    },
+    {
+      "turn": 4,
+      "kind": "heal",
+      "text": "Миноносец «Сокол»: +2 HP · аварийный ремонт (стало 9/12)",
+      "t": 1796203261258,
+      "shipId": "p3",
+      "delta": 2,
+      "reason": "аварийный ремонт"
+    },
+    {
+      "turn": 4,
+      "kind": "damage",
+      "text": "Эсминец «Икадзути»: -1 HP · затопление (стало 10/12)",
+      "t": 1796203261258,
+      "shipId": "e1",
+      "delta": -1,
+      "reason": "затопление"
+    },
+    {
+      "turn": 4,
+      "kind": "heal",
+      "text": "Эсминец «Икадзути»: +2 HP · аварийный ремонт (стало 12/12)",
+      "t": 1796203261282,
+      "shipId": "e1",
+      "delta": 2,
+      "reason": "аварийный ремонт"
+    },
+    {
+      "turn": 4,
+      "kind": "decision",
+      "text": "Крейсер «Витязь»: итог хода · individual/fast/far/withdraw · курс 1 точ. · поз. 18,15 · HP 28/28",
+      "t": 1796203261324,
+      "shipId": "p1",
+      "label": "итог хода"
+    },
+    {
+      "turn": 4,
+      "kind": "decision",
+      "text": "Крейсер «Рюрик»: итог хода · individual/fast/far/withdraw · курс 0 точ. · поз. 5,21 · HP 30/30",
+      "t": 1796203261325,
+      "shipId": "p2",
+      "label": "итог хода"
+    },
+    {
+      "turn": 4,
+      "kind": "decision",
+      "text": "Миноносец «Сокол»: итог хода · individual/fast/close/withdraw · АВТООТХОД · ОТХОД · курс 2 точ. · поз. 2,17 · HP 9/12",
+      "t": 1796203261325,
+      "shipId": "p3",
+      "label": "итог хода"
+    },
+    {
+      "turn": 4,
+      "kind": "ai",
+      "text": "Эсминец «Икадзути»: отходит · поз. 8,23 · HP 12/12",
+      "t": 1796203261325,
+      "shipId": "e1"
+    },
+    {
+      "turn": 4,
+      "kind": "ai",
+      "text": "Эсминец «Харусамэ»: отходит · поз. 13,26 · HP 11/11",
+      "t": 1796203261326,
+      "shipId": "e2"
+    },
+    {
+      "turn": 4,
+      "kind": "ai",
+      "text": "Крейсер «Цусима»: в линии · поз. 20,6 · HP 20/20",
+      "t": 1796203261326,
+      "shipId": "reinforce-0"
+    },
+    {
+      "turn": 5,
+      "kind": "decision",
+      "text": "Крейсер «Витязь»: автокурс в зону отхода после срыва конвоя",
+      "t": 1796203261367,
+      "shipId": "p1",
+      "label": "post-mission"
+    },
+    {
+      "turn": 5,
+      "kind": "decision",
+      "text": "Крейсер «Рюрик»: автокурс в зону отхода после срыва конвоя",
+      "t": 1796203261368,
+      "shipId": "p2",
+      "label": "post-mission"
+    },
+    {
+      "turn": 5,
+      "kind": "decision",
+      "text": "Миноносец «Сокол»: автокурс в зону отхода после срыва конвоя",
+      "t": 1796203261368,
+      "shipId": "p3",
+      "label": "post-mission"
+    }
+  ],
+  "anomalies": [],
+  "ships": [
+    {
+      "id": "p1",
+      "name": "Крейсер «Витязь»",
+      "side": "player",
+      "alive": true,
+      "hp": 28,
+      "maxHp": 28,
+      "x": 18,
+      "y": 15,
+      "objective": false,
+      "battery": false,
+      "vesselClass": "cruiser",
+      "retreating": false,
+      "escaped": false,
+      "lossKind": null
+    },
+    {
+      "id": "p2",
+      "name": "Крейсер «Рюрик»",
+      "side": "player",
+      "alive": true,
+      "hp": 30,
+      "maxHp": 30,
+      "x": 5,
+      "y": 21,
+      "objective": false,
+      "battery": false,
+      "vesselClass": "cruiser",
+      "retreating": false,
+      "escaped": false,
+      "lossKind": null
+    },
+    {
+      "id": "p3",
+      "name": "Миноносец «Сокол»",
+      "side": "player",
+      "alive": true,
+      "hp": 9,
+      "maxHp": 12,
+      "x": 2,
+      "y": 17,
+      "objective": false,
+      "battery": false,
+      "vesselClass": "destroyer",
+      "retreating": true,
+      "escaped": false,
+      "lossKind": null
+    },
+    {
+      "id": "t1",
+      "name": "Транспорт",
+      "side": "enemy",
+      "alive": false,
+      "hp": 0,
+      "maxHp": 6,
+      "x": 22,
+      "y": 8,
+      "objective": true,
+      "battery": false,
+      "retreating": false,
+      "escaped": false,
+      "lossKind": "sunk"
+    },
+    {
+      "id": "t2",
+      "name": "Транспорт",
+      "side": "enemy",
+      "alive": true,
+      "hp": 6,
+      "maxHp": 6,
+      "x": 25,
+      "y": 12,
+      "objective": true,
+      "battery": false,
+      "retreating": false,
+      "escaped": false,
+      "lossKind": null
+    },
+    {
+      "id": "t3",
+      "name": "Транспорт",
+      "side": "enemy",
+      "alive": false,
+      "hp": 0,
+      "maxHp": 6,
+      "x": 23,
+      "y": 23,
+      "objective": true,
+      "battery": false,
+      "retreating": false,
+      "escaped": false,
+      "lossKind": "sunk"
+    },
+    {
+      "id": "e1",
+      "name": "Эсминец «Икадзути»",
+      "side": "enemy",
+      "alive": true,
+      "hp": 12,
+      "maxHp": 12,
+      "x": 8,
+      "y": 23,
+      "objective": false,
+      "battery": false,
+      "vesselClass": "destroyer",
+      "retreating": true,
+      "escaped": false,
+      "lossKind": null
+    },
+    {
+      "id": "e2",
+      "name": "Эсминец «Харусамэ»",
+      "side": "enemy",
+      "alive": true,
+      "hp": 11,
+      "maxHp": 11,
+      "x": 13,
+      "y": 26,
+      "objective": false,
+      "battery": false,
+      "vesselClass": "destroyer",
+      "retreating": true,
+      "escaped": false,
+      "lossKind": null
+    },
+    {
+      "id": "b1",
+      "name": "Береговая батарея «Мыс»",
+      "side": "enemy",
+      "alive": true,
+      "hp": 30,
+      "maxHp": 30,
+      "x": 36,
+      "y": 8,
+      "objective": false,
+      "battery": true,
+      "retreating": false,
+      "escaped": false,
+      "lossKind": null
+    },
+    {
+      "id": "reinforce-0",
+      "name": "Крейсер «Цусима»",
+      "side": "enemy",
+      "alive": true,
+      "hp": 20,
+      "maxHp": 20,
+      "x": 20,
+      "y": 6,
+      "objective": false,
+      "battery": false,
+      "vesselClass": "cruiser",
+      "retreating": false,
+      "escaped": false,
+      "lossKind": null
+    }
+  ]
+}
