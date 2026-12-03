@@ -158,7 +158,8 @@
     const d=Math.max(Math.abs(ship.x-target.x),Math.abs(ship.y-target.y));
     if(d<=reach){o.next=(o.next||0)+1;o.wpPrev=null;return true;}
     const prev=o.wpPrev;o.wpPrev=d;
-    if(prev!=null&&d>prev&&d<=reach+2){o.next=(o.next||0)+1;o.wpPrev=null;return true;}
+    // Перелёт только если уже почти дошли (иначе уход в сторону «съедает» ближние точки курса).
+    if(prev!=null&&d>prev&&prev<=reach+1&&d<=reach+2){o.next=(o.next||0)+1;o.wpPrev=null;return true;}
     return false;
   }
   function arcPenalty(ship,target){
@@ -670,6 +671,16 @@
   }
   function holdingInExtract(ship){
     return !!(ship&&inExtractZone(ship)&&(ship.leftExtract||state.extractedIds.includes(ship.id)));
+  }
+  function outboundExtractWaypoint(o){
+    const wp=o?.route?.[o.next||0];
+    return wp&&wp.x>extractXMax()?wp:null;
+  }
+  // Стоим в зоне отхода после возврата — но не блокируем новый курс на ост и не стираем точки игрока.
+  function shouldHoldInExtract(ship,o){
+    if(!holdingInExtract(ship))return false;
+    if(outboundExtractWaypoint(o))return false;
+    return true;
   }
   function operationalPlayerShips(){
     // Живые и способные уйти: мель/сдача/приз не требуют зоны отхода.
@@ -2941,7 +2952,7 @@
       battleJournal('withdraw', `${ship.name}: автоотход к зоне на весте (критично)`, {shipId:ship.id});
     }
     if(!ship.autoWithdraw)return null;
-    if(holdingInExtract(ship)){ship.autoWithdraw=false;o.route=[];o.next=0;return false;}
+    if(shouldHoldInExtract(ship,o)){if(ship.autoWithdraw){o.route=[];o.next=0;}ship.autoWithdraw=false;return false;}
     // Безопасно только вне досягаемости ВСЕХ орудий (включая батарею).
     if(safety.safeFull){
       ship.autoWithdraw=false;
@@ -2983,7 +2994,7 @@
       : Math.min(ship.speed, leadPace)));
     return {steps,travelled:0,move:()=>{
       if(ship.surrendered)return false;
-      if(holdingInExtract(ship)){o.route=[];o.next=0;ship.autoWithdraw=false;return false;}
+      if(shouldHoldInExtract(ship,o)){ship.autoWithdraw=false;return false;}
       const withdrawal=autoWithdrawalStep(ship,o);if(withdrawal!==null)return withdrawal;
       const hasOwnRoute=!!(o.route?.length&&(o.next||0)<o.route.length);
       if(!hasOwnRoute&&shouldHoldOnTransport(ship))return false;
@@ -2994,7 +3005,7 @@
   function autonomousDetachedPlan(ship){
     return {steps:Math.max(1,Math.round(ship.speed*.6)),travelled:0,move:()=>{
       if(ship.surrendered)return false;
-      if(holdingInExtract(ship)){ship.autoWithdraw=false;return false;}
+      if(shouldHoldInExtract(ship,order(ship.id))){ship.autoWithdraw=false;return false;}
       const foe=fighting('enemy').filter(e=>!e.objective&&!e.battery).sort((a,b)=>distance(ship,a)-distance(ship,b))[0];
       if(mainBatteryOut(ship)&&foe&&distance(ship,foe)<=cellsForKm(5)&&Math.random()<.3){
         offerSurrender(ship,'действуя без связи с отрядом, поднимает сигнал о сдаче.');
@@ -3012,7 +3023,7 @@
       if(isFormationFollower(ship))return formationMovementPlan(ship,o);
       const factor=o.speed==='slow'?.5:o.speed==='fast'?1.5:1;
       return {steps:Math.max(0,Math.round(ship.speed*factor)),travelled:0,move:()=>{
-        if(holdingInExtract(ship)){o.route=[];o.next=0;ship.autoWithdraw=false;return false;}
+        if(shouldHoldInExtract(ship,o)){ship.autoWithdraw=false;return false;}
         const withdrawal=autoWithdrawalStep(ship,o);if(withdrawal!==null)return withdrawal;
         // Стоим у транспорта только без проложенного курса: огонь в упор / приз.
         const hasOwnRoute=!!(o.route?.length&&(o.next||0)<o.route.length);
