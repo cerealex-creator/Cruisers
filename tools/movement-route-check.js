@@ -100,7 +100,7 @@ function fail(msg){ console.error('FAIL:', msg); process.exitCode=1; }
   if(o2.route.length<2) fail('route points disappeared after first turn');
   console.log('OK: first turn follows course', x0, '→', s2.x);
 
-  // 3) end-mission still holds when no outbound route
+  // 3) Все здоровые в зоне без «остаться» — автозавершение (не тир в зелёной полосе).
   const C=build();
   C.elements.beginBattleBtn.listeners.click[0]();
   C.state.sunk=2;
@@ -108,11 +108,12 @@ function fail(msg){ console.error('FAIL:', msg); process.exitCode=1; }
   let y=10;
   for(const s of C.state.ships.filter(s=>s.side==='player'&&s.alive)){
     s.x=2; s.y=y; s.leftExtract=true; s.grounded=false; s.deadInWater=false; s.surrendered=false;
+    s.crippled=false; s.flooding=0; s.fireTurns=0; s.hp=s.maxHp;
     if(!C.state.extractedIds.includes(s.id))C.state.extractedIds.push(s.id);
     const ord=C.api.order(s.id); ord.route=[]; ord.duty='individual';
     y+=2;
   }
   C.api.checkVictory();
-  if(!C.state.endConfirmVisible) fail('expected end modal when holding in extract without outbound route');
-  console.log('OK: hold still triggers end modal without outbound course');
+  if(!C.state.done) fail('expected auto-finish when all healthy hold in extract');
+  console.log('OK: all healthy in extract auto-finishes');
 })().catch(e=>{ console.error(e); process.exit(1); });

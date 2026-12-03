@@ -3,7 +3,7 @@
   const canvas = document.getElementById('battlefield');
   const ctx = canvas.getContext('2d');
   const $ = (id) => document.getElementById(id);
-  const state = { ships: [], orders: {}, selected: null, turn: 1, sunk: 0, done: false, resolving: false, reports: [], effects: [], effectFrameScheduled:false, doctrine: 'flank', destroyerMission: 'scout', formation:'column', flagshipId:'p1', commandDisruptedThrough:0, disruptedFlagshipId:null, started: false, pace: 1, skip: false, hover: null, marks: [], repairs: {}, commandedTargetId: null, flights: [], scoreLog: [], extractedIds: [], pendingScore: null, lastOutcome: null, lastTacticalAdvice:'', advicePlans:{}, acceptedPlans:{}, adviceSeq:0, liveReports:[], seenRailIds:{}, reportUid:0, battleLog:[], hpLedger:{}, postMissionWithdrawn:false, endOfferDeferred:false, endConfirmVisible:false, secondaryStay:false };
+  const state = { ships: [], orders: {}, selected: null, turn: 1, sunk: 0, done: false, resolving: false, reports: [], effects: [], effectFrameScheduled:false, doctrine: 'flank', destroyerMission: 'scout', formation:'column', flagshipId:'p1', commandDisruptedThrough:0, disruptedFlagshipId:null, started: false, pace: 1, skip: false, hover: null, marks: [], repairs: {}, commandedTargetId: null, flights: [], scoreLog: [], extractedIds: [], pendingScore: null, lastOutcome: null, lastTacticalAdvice:'', advicePlans:{}, acceptedPlans:{}, adviceSeq:0, liveReports:[], seenRailIds:{}, reportUid:0, battleLog:[], hpLedger:{}, postMissionWithdrawn:false, endOfferDeferred:false, endConfirmVisible:false, secondaryStay:false, flagshipEndOffered:false };
   const CAREER_KEY = 'cruisers_career_v1';
   const JOURNAL_KEY = 'cruisers_last_battle_v1';
   function defaultCareer(){return {prestige:0,operations:0,rankId:'destroyer'};}
@@ -17,7 +17,7 @@
   function reset() {
     const usedNames = new Set();
     $('eventLog').innerHTML='';
-    state.doctrine = 'flank'; state.destroyerMission = 'scout'; state.formation='column'; state.flagshipId='p1'; state.commandDisruptedThrough=0; state.disruptedFlagshipId=null; state.pace = 1; state.skip = false; state.hover = null; state.marks = []; state.repairs = {}; state.commandedTargetId = null; state.flights = []; state.scoreLog = []; state.extractedIds = []; state.pendingScore = null; state.lastOutcome = null; state.lastTacticalAdvice=''; state.advicePlans={}; state.acceptedPlans={}; state.adviceSeq=0; state.liveReports=[]; state.seenRailIds={}; state.reportUid=0; state.battleLog=[]; state.hpLedger={}; state.postMissionWithdrawn=false; state.endOfferDeferred=false; state.endConfirmVisible=false; state.secondaryStay=false;
+    state.doctrine = 'flank'; state.destroyerMission = 'scout'; state.formation='column'; state.flagshipId='p1'; state.commandDisruptedThrough=0; state.disruptedFlagshipId=null; state.pace = 1; state.skip = false; state.hover = null; state.marks = []; state.repairs = {}; state.commandedTargetId = null; state.flights = []; state.scoreLog = []; state.extractedIds = []; state.pendingScore = null; state.lastOutcome = null; state.lastTacticalAdvice=''; state.advicePlans={}; state.acceptedPlans={}; state.adviceSeq=0; state.liveReports=[]; state.seenRailIds={}; state.reportUid=0; state.battleLog=[]; state.hpLedger={}; state.postMissionWithdrawn=false; state.endOfferDeferred=false; state.endConfirmVisible=false; state.secondaryStay=false; state.flagshipEndOffered=false;
     hideEndMissionModal();
     career = loadCareer();
     hideMetaScreens();
@@ -77,7 +77,8 @@
     return 'береговая постройка';
   }
   const alive = side => state.ships.filter(s => s.alive && (!side || s.side === side));
-  const fighting = side => alive(side).filter(s => !s.surrendered && !s.captured);
+  // Корабль, уже засчитанный в зоне отхода, вне боя — иначе зелёная полоса превращается в тир.
+  const fighting = side => alive(side).filter(s => !s.surrendered && !s.captured && !(side==='player'&&shipIsExtracted(s)));
   const distance = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
   const chebyshev = (a,b) => Math.max(Math.abs(a.x-b.x), Math.abs(a.y-b.y));
   const at = (x,y) => state.ships.find(s => s.alive && s.x === x && s.y === y);
@@ -686,6 +687,16 @@
     // Живые и способные уйти: мель/сдача/приз не требуют зоны отхода.
     return alive('player').filter(s=>!s.surrendered&&!s.captured&&!s.grounded&&!s.deadInWater);
   }
+  function isHealthyForExtract(ship){
+    return !!(ship&&ship.alive&&!ship.surrendered&&!ship.captured&&!ship.grounded&&!ship.deadInWater
+      &&!ship.crippled&&ship.hp>=Math.ceil(ship.maxHp*.55)&&(ship.flooding||0)<2&&(ship.fireTurns||0)<2);
+  }
+  function healthyPlayerShips(){
+    return operationalPlayerShips().filter(isHealthyForExtract);
+  }
+  function shipIsExtracted(ship){
+    return !!(ship&&ship.alive&&inExtractZone(ship)&&ship.leftExtract&&state.extractedIds.includes(ship.id));
+  }
   function noteExtractProgress(){
     for(const ship of alive('player')){
       if(ship.surrendered||ship.captured||ship.grounded||ship.deadInWater)continue;
@@ -707,12 +718,29 @@
     noteExtractProgress();
     const living=operationalPlayerShips();
     if(!living.length)return false;
-    return living.every(s=>inExtractZone(s)&&s.leftExtract&&state.extractedIds.includes(s.id));
+    return living.every(shipIsExtracted);
+  }
+  function allHealthyExtracted(){
+    noteExtractProgress();
+    const healthy=healthyPlayerShips();
+    if(healthy.length)return healthy.every(shipIsExtracted);
+    // Здоровых не осталось — засчитываем полный сбор живых.
+    return allLivingExtracted();
+  }
+  function flagshipExtractedWithStragglers(){
+    noteExtractProgress();
+    const flag=flagship();
+    if(!flag||!shipIsExtracted(flag))return false;
+    const stragglers=operationalPlayerShips().filter(s=>s.id!==flag.id&&!shipIsExtracted(s));
+    return stragglers.length>0;
+  }
+  function missionEndOutcome(){
+    return pendingEndOutcome()||(primaryObjectiveDone()?'success':'raid_report');
   }
   function squadronSafeForEndOffer(){
     const living=operationalPlayerShips();
     if(!living.length)return false;
-    const healthy=living.every(s=>s.hp>=Math.ceil(s.maxHp*.55)&&!s.crippled&&(s.flooding||0)<2&&(s.fireTurns||0)<2);
+    const healthy=living.every(isHealthyForExtract);
     const withdrawing=living.every(s=>{
       const o=order(s.id);
       return !!(s.autoWithdraw||o?.damageControl==='withdraw'||inExtractZone(s)||state.postMissionWithdrawn);
@@ -1607,6 +1635,7 @@
     $('turnValue').textContent = state.turn;
     $('phaseLabel').textContent = state.resolving ? `${D.turnMinutes} МИН · ИДЁТ ХОД` : `ПРИКАЗЫ · ${D.turnMinutes} МИН`;
     $('executeBtn').disabled = state.done || state.resolving || !state.started;
+    if($('withdrawMissionBtn'))$('withdrawMissionBtn').disabled = state.done || state.resolving || !state.started || !!state.postMissionWithdrawn;
     $('mapHint').textContent = state.done ? 'Операция завершена' : !state.started ? 'Утвердите диспозицию на военном совете' : state.resolving ? 'Корабли выполняют приказы' : commandDisrupted() ? 'Флагман повреждён или потерян · отряд действует самостоятельно до конца хода' : state.selected&&!canReceiveOrders(state.ships.find(s=>s.id===state.selected)) ? 'Связь с кораблём потеряна · он следует прежним приказам' : state.selected&&isFormationFollower(state.ships.find(s=>s.id===state.selected)) ? 'Корабль следует в строю · курс задаётся флагману' : 'Выберите корабль · клик по маркеру удалит эту и следующие точки';
     const playerShips=alive('player'),leader=flagship();
     const outOfSignal=state.formation==='loose'&&leader?.alive?playerShips.filter(ship=>ship.id!==leader.id&&distance(ship,leader)>D.formation.signalRangeCells):[];
@@ -3387,7 +3416,9 @@
     const modal=$('endMissionModal'); if(!modal)return;
     const title=$('endMissionTitle'), text=$('endMissionText'), finishBtn=$('endMissionFinishBtn'), stayBtn=$('endMissionStayBtn'), withdrawBtn=$('endMissionWithdrawBtn');
     const living=operationalPlayerShips();
-    const inZone=living.filter(s=>inExtractZone(s)&&s.leftExtract).length;
+    const inZone=living.filter(shipIsExtracted).length;
+    const flag=flagship();
+    const stragglers=living.filter(s=>flag&&s.id!==flag.id&&!shipIsExtracted(s));
     state.endConfirmVisible=true;
     modal.classList.remove('hidden');
     modal.dataset.mode=mode;
@@ -3395,49 +3426,70 @@
       if(title)title.textContent=primaryObjectiveDone()?'Отряд в зоне отхода':'Рапорт из зоны отхода';
       if(text)text.textContent=primaryObjectiveDone()
         ?`Главная задача выполнена. Все живые корабли (${inZone}/${living.length}) в зелёной зоне. Завершить операцию — или остаться и снова выйти ради батареи, эсминцев и престижа?`
-        :`Конвой сорвать не удалось, но отряд (${inZone}/${living.length}) собран в зоне отхода. Можно свернуть операцию с доклабом или остаться и искать иной ущерб.`;
+        :`Конвой сорвать не удалось, но отряд (${inZone}/${living.length}) собран в зоне отхода. Можно свернуть операцию с докладом или остаться и искать иной ущерб.`;
       if(finishBtn){finishBtn.classList.remove('hidden');finishBtn.textContent='Завершить операцию';}
       if(stayBtn){stayBtn.classList.remove('hidden');stayBtn.textContent='Остаться в районе';}
       if(withdrawBtn)withdrawBtn.classList.add('hidden');
+    }else if(mode==='flagship'){
+      const names=stragglers.map(s=>s.name).join(', ')||'остальные корабли';
+      if(title)title.textContent='Флагман в зоне отхода';
+      if(text)text.textContent=`«${flag?.name||'Флагман'}» уже в зелёной зоне, но вне её ещё: ${names}. Если завершить сейчас — эти корабли останутся под огнём и риском гибели. Можно дать всему отряду курс на отход или остаться в районе.`;
+      if(finishBtn){finishBtn.classList.remove('hidden');finishBtn.textContent='Завершить, бросив остальных';}
+      if(stayBtn){stayBtn.classList.remove('hidden');stayBtn.textContent='Остаться в районе';}
+      if(withdrawBtn){withdrawBtn.classList.remove('hidden');withdrawBtn.textContent='Всему отряду — уходить';}
     }else{
       if(title)title.textContent='Конвой сорван';
       if(text)text.textContent='Отряд уходит относительно целым. Можно свернуть курс на зону отхода и готовить завершение — или остаться и бить по второстепенным целям (батарея, склады, пост, маяк, эсминцы).';
       if(finishBtn)finishBtn.classList.add('hidden');
       if(stayBtn){stayBtn.classList.remove('hidden');stayBtn.textContent='Остаться ради второстепенных';}
-      if(withdrawBtn){withdrawBtn.classList.remove('hidden');withdrawBtn.textContent='Курс отряда на отход';}
+      if(withdrawBtn){withdrawBtn.classList.remove('hidden');withdrawBtn.textContent='Завершить задачу и уходить';}
     }
   }
   function confirmEndMission(){
     if(state.done||state.resolving)return;
-    if(!allLivingExtracted()){
-      report('Флагман: завершать рано — не все живые корабли в зоне отхода.','mate',reporterNames.flag,'problems');
+    const mode=$('endMissionModal')?.dataset?.mode||'';
+    if(mode==='flagship'){
+      hideEndMissionModal();
+      report('Флагман: завершаю операцию с флагманом в зоне отхода. Корабли вне зоны остаются на свой страх.','mate',reporterNames.flag,'problems');
+      finish(missionEndOutcome());
+      return;
+    }
+    if(!allHealthyExtracted()&&!allLivingExtracted()){
+      report('Флагман: завершать рано — не все здоровые корабли в зоне отхода.','mate',reporterNames.flag,'problems');
       hideEndMissionModal();
       return;
     }
-    const outcome=pendingEndOutcome()||(primaryObjectiveDone()?'success':'raid_report');
     hideEndMissionModal();
-    finish(outcome);
+    finish(missionEndOutcome());
   }
   function deferEndMission(){
     state.endOfferDeferred=true;
     state.secondaryStay=true;
+    state.flagshipEndOffered=true;
     hideEndMissionModal();
-    report('Флагман: остаёмся в районе — ищем второстепенные цели, завершение только после сбора всего отряда в зоне отхода.','mate',reporterNames.flag,'problems');
+    report('Флагман: остаёмся в районе — ищем второстепенные цели. Автозавершение отключено, пока снова не прикажете уходить.','mate',reporterNames.flag,'problems');
     update();
   }
   function orderSquadronWithdraw(){
     state.endOfferDeferred=true;
     state.secondaryStay=false;
+    state.flagshipEndOffered=false;
     hideEndMissionModal();
     for(const ship of operationalPlayerShips()){
       const o=order(ship.id); if(!o)continue;
       o.duty='individual'; o.speed='fast'; o.range='far'; o.damageControl='withdraw';
       o.targetMode='escort'; o.weapon='guns';
       ship.autoWithdraw=true;
+      if(shipIsExtracted(ship)){o.route=[];o.next=0;ship.autoWithdraw=false;continue;}
       plotEscapeRoute(ship);
     }
     state.postMissionWithdrawn=true;
-    report('Флагман: всему отряду — полный ход в зону отхода. Завершение операции — когда все живые корабли соберутся там.','mate',reporterNames.flag,'problems');
+    if(allHealthyExtracted()){
+      report('Флагман: здоровые корабли уже в зоне отхода — операция закрывается.','mate',reporterNames.flag,'problems');
+      finish(missionEndOutcome());
+      return;
+    }
+    report('Флагман: всему отряду — полный ход в зону отхода («уходим»). Задание закроется, когда все здоровые корабли войдут в зелёную зону.','mate',reporterNames.flag,'problems');
     update();draw();
   }
   function checkVictory(){
@@ -3447,13 +3499,27 @@
     const transportsRemaining=state.ships.filter(s=>s.objective&&s.alive).length;
     const primaryFailed=state.sunk+transportsRemaining<D.objectiveTransports;
     if(!fightingShips.length){hideEndMissionModal();finish('defeat_fleet');return;}
-    // Автоматически задание больше не закрываем: нужен сбор всего отряда + подтверждение.
-    if(allLivingExtracted()){
+    // Все здоровые в зоне отхода — автозавершение (не держать отряд под обстрелом в зелёной полосе).
+    if(allHealthyExtracted()&&!state.secondaryStay){
+      hideEndMissionModal();
+      if($('missionStatus')){$('missionStatus').textContent=primaryObjectiveDone()?'ВЫПОЛНЕНА':'ЧАСТИЧНО';$('missionStatus').style.color='var(--mint)';}
+      finish(missionEndOutcome());
+      return;
+    }
+    if(allLivingExtracted()&&state.secondaryStay){
       if(!state.endConfirmVisible&&!state.resolving)showEndMissionModal('ready');
       if($('missionStatus')){$('missionStatus').textContent=primaryObjectiveDone()?'К ЗАВЕРШЕНИЮ':'ДОЛОЖИТЬ';$('missionStatus').style.color='var(--mint)';}
       return;
     }
-    if(state.endConfirmVisible&&$('endMissionModal')?.dataset?.mode==='ready')hideEndMissionModal();
+    if(state.endConfirmVisible&&($('endMissionModal')?.dataset?.mode==='ready'||$('endMissionModal')?.dataset?.mode==='flagship')&&!flagshipExtractedWithStragglers()&&!allLivingExtracted()){
+      hideEndMissionModal();
+    }
+    if(flagshipExtractedWithStragglers()&&!state.secondaryStay&&!state.flagshipEndOffered&&!state.endConfirmVisible&&!state.resolving){
+      state.flagshipEndOffered=true;
+      showEndMissionModal('flagship');
+      if($('missionStatus')){$('missionStatus').textContent='ФЛАГМАН НА ОТХОДЕ';$('missionStatus').style.color='var(--gold)';}
+      return;
+    }
     if(primaryObjectiveDone()&&!state.endOfferDeferred&&!state.secondaryStay&&squadronSafeForEndOffer()&&!state.endConfirmVisible&&!state.resolving){
       showEndMissionModal('offer');
       if($('missionStatus')){$('missionStatus').textContent='ОТХОД / ВТОРОСТЕП.';$('missionStatus').style.color='var(--gold)';}
@@ -3573,6 +3639,7 @@
   if($('endMissionFinishBtn'))$('endMissionFinishBtn').addEventListener('click',confirmEndMission);
   if($('endMissionStayBtn'))$('endMissionStayBtn').addEventListener('click',deferEndMission);
   if($('endMissionWithdrawBtn'))$('endMissionWithdrawBtn').addEventListener('click',orderSquadronWithdraw);
+  if($('withdrawMissionBtn'))$('withdrawMissionBtn').addEventListener('click',()=>{if(state.done||state.resolving||!state.started)return;orderSquadronWithdraw();});
   $('clearRouteBtn').addEventListener('click',()=>{if(state.selected){order(state.selected).route=[];order(state.selected).next=0;update();draw();}});
   $('undoRouteBtn').addEventListener('click',()=>{if(state.selected){const o=order(state.selected);o.route.pop();o.next=Math.min(o.next,o.route.length);update();draw();}});
   canvas.addEventListener('contextmenu',e=>{e.preventDefault();const ship=state.ships.find(s=>s.id===state.selected&&s.alive);if(ship&&canReceiveOrders(ship)&&!isFormationFollower(ship)){const o=order(ship.id);o.route.pop();o.next=Math.min(o.next,o.route.length);update();draw();}});
@@ -3600,5 +3667,5 @@
   });
   resize();reset();
   // Точка доступа для автотестов: активируется только при установленном до загрузки флаге window.__CRUISERS_DEBUG__.
-  if(window.__CRUISERS_DEBUG__)window.__CRUISERS_DEBUG__={state,resolveOrders,select,order,beginBattle,reset,ships:()=>state.ships,loadLastBattleJournal,persistBattleJournal,analyzeBattleAnomalies,formatBattleJournalHtml,checkVictory,confirmEndMission,allLivingExtracted,operationalPlayerShips};
+  if(window.__CRUISERS_DEBUG__)window.__CRUISERS_DEBUG__={state,resolveOrders,select,order,beginBattle,reset,ships:()=>state.ships,loadLastBattleJournal,persistBattleJournal,analyzeBattleAnomalies,formatBattleJournalHtml,checkVictory,confirmEndMission,orderSquadronWithdraw,allLivingExtracted,allHealthyExtracted,operationalPlayerShips,shipIsExtracted,flagshipExtractedWithStragglers};
 })();
