@@ -248,8 +248,24 @@ async function orderSelectorTest() {
   check(new Set(names).size === names.length, `дубли имён на старте: ${names.join(', ')}`);
 }
 
+async function targetClickTest() {
+  const { sandbox, elements } = buildSandbox();
+  const api = sandbox.__CRUISERS_DEBUG__, state = api.state;
+  elements.beginBattleBtn.listeners.click[0]();
+  const enemy = state.ships.find(s => s.side === 'enemy' && s.vesselClass === 'destroyer' && s.alive);
+  enemy.contactLevel = 3;
+  enemy.x = 16; enemy.y = 16;
+  const canvas = elements.battlefield;
+  const toClient = (gx, gy) => ({ clientX: gx / 40 * 800, clientY: gy / 40 * 800, shiftKey: false });
+  canvas.listeners.click[0](toClient(enemy.x + 1.15, enemy.y + 0.5));
+  const order = api.order(state.flagshipId);
+  check(order.targetMode === 'specific' && order.targetId === enemy.id, `клик по силуэту не назначил цель (${order.targetMode}/${order.targetId})`);
+  check(elements.targetOrder.value === 'specific', `селектор цели остался «${elements.targetOrder.value}»`);
+}
+
 (async () => {
   await navigationTest();
+  await targetClickTest();
   await convoyDefeatTest();
   await escortHuntTest();
   await orderSelectorTest();

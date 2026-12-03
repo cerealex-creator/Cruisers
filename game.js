@@ -1684,7 +1684,12 @@
       }
     }
     $('targetOrder').disabled=!mayCommand||state.done||state.resolving;
-    if(selected){const o=order(selected.id);$('targetOrder').value=o.targetMode==='specific'&&state.ships.find(s=>s.id===o.targetId)?.alive?'specific':o.targetMode||'doctrine';$('targetOrder').options[4].disabled=!(o.targetMode==='specific'&&state.ships.find(s=>s.id===o.targetId)?.alive);}
+    if(selected){
+      const o=order(selected.id);
+      const specific=o.targetMode==='specific'&&!!state.ships.find(s=>s.id===o.targetId&&s.alive);
+      if($('targetOrder').options[4])$('targetOrder').options[4].disabled=!specific;
+      $('targetOrder').value=specific?'specific':(o.targetMode==='specific'?'doctrine':(o.targetMode||'doctrine'));
+    }
     $('weaponOrder').options[1].disabled = !selected?.torpedo;
     if (selected && !selected.torpedo && order(selected.id).weapon === 'torpedo') { order(selected.id).weapon = 'guns'; $('weaponOrder').value = 'guns'; }
     $('clearRouteBtn').disabled = !mayCommand || followsFormation || !order(selected?.id)?.route.length || state.done || state.resolving;
@@ -3633,9 +3638,21 @@
     state.pendingScore=null;
     showMetaScreen('baseScreen');
   }
-  function canvasCell(e){const r=canvas.getBoundingClientRect();return {x:Math.floor((e.clientX-r.left)/r.width*boardSize),y:Math.floor((e.clientY-r.top)/r.height*boardSize)};}
-  function mapClick(e){if(state.done||state.resolving||!state.started)return;const {x,y}=canvasCell(e);if(x<0||y<0||x>=boardSize||y>=boardSize)return;
-    const ship=at(x,y);if(ship?.side==='player'){select(ship.id);return;}
+  function canvasPoint(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width*boardSize,y:(e.clientY-r.top)/r.height*boardSize};}
+  function shipAtPoint(px,py){
+    let best=null,bestD=Infinity;
+    for(const s of state.ships){
+      if(!s.alive)continue;
+      if(s.side==='enemy'&&(s.contactLevel||0)<2)continue;
+      const pos=visualPosition(s);
+      const d=Math.hypot((pos.x+.5)-px,(pos.y+.5)-py);
+      const reach=Math.max(0.62, tokenSpan(s)*0.62);
+      if(d<=reach&&d<bestD){best=s;bestD=d;}
+    }
+    return best;
+  }
+  function mapClick(e){if(state.done||state.resolving||!state.started)return;const point=canvasPoint(e);const x=Math.floor(point.x),y=Math.floor(point.y);if(x<0||y<0||x>=boardSize||y>=boardSize)return;
+    const ship=shipAtPoint(point.x,point.y);if(ship?.side==='player'){select(ship.id);return;}
     const selected=state.ships.find(s=>s.id===state.selected&&s.alive);
     if(selected&&ship?.side==='enemy'&&ship.contactLevel>=2&&canReceiveOrders(selected)){
       state.commandedTargetId=ship.id;
