@@ -75,7 +75,7 @@ window.GAME_DATA = {
     passAstern: true,
     reportEvade: true
   },
-  scenario: { startClock: '10:00', area: 'Жёлтое море, район пролива' },
+  scenario: { startClock: '10:00', area: 'Жёлтое море, район пролива', journalSpanMinutes: 10 },
   // Веса зон. Фугас не бьёт под воду. Руль редок; кормовой сектор в упор умножает кормовые зоны.
   hitZones: {
     sternAspectKm: 3,

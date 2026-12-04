@@ -1175,15 +1175,75 @@
   function loadLastBattleJournal(){
     try{return JSON.parse(localStorage.getItem(JOURNAL_KEY)||'null');}catch{return null;}
   }
+  function diaryParagraphs(book){
+    const span=D.scenario?.journalSpanMinutes??10;
+    const groups=[];
+    for(const e of book){
+      const bucket=Math.floor(absLogMinute(e.turn, e.minute||0)/span);
+      let g=groups[groups.length-1];
+      if(!g||g.bucket!==bucket){g={bucket, items:[]}; groups.push(g);}
+      g.items.push(e);
+    }
+    return groups.map(g=>{
+      const a=g.items[0].clock, b=g.items[g.items.length-1].clock;
+      const when=a===b?a:`${a}–${b}`;
+      return `<p><b>${when}.</b> ${composeDiary(g.items)}</p>`;
+    }).join('');
+  }
+  function composeDiary(items){
+    const sentences=[];
+    const told=new Set();
+    for(const e of items){
+      if(e.kind==='damage')continue;
+      if(e.kind==='action'&&/открыт огонь|пущена торпеда/.test(e.text))continue;
+      const line=String(e.text||'').replace(/\s+/g,' ').trim().replace(/\.$/,'');
+      if(!line||told.has(line))continue;
+      told.add(line);
+      sentences.push(line);
+    }
+    const hits=items.filter(e=>e.kind==='damage'&&/—/.test(e.text));
+    const byShip=new Map();
+    for(const e of hits){
+      const who=(e.text.split('—')[0]||'').trim();
+      if(!byShip.has(who))byShip.set(who,[]);
+      byShip.get(who).push(e.text);
+    }
+    for(const [who, lines] of byShip){
+      const places=[...new Set(lines.map(t=>{
+        const m=t.match(/—\s*([^.]*)/);
+        return m?m[1].replace(/\s*Огонь.*/i,'').trim():'';
+      }).filter(Boolean))].slice(0,4);
+      const n=lines.length;
+      const fire=/пожар/i.test(lines.join(' '))||items.some(e=>e.kind==='damage'&&/пожар/i.test(e.text)&&e.text.includes(who));
+      const out=/руль слушается|потуш/i.test(items.map(e=>e.text).join(' '));
+      let s=`${who} ${n>1?`за эти минуты получил ${n} ${plural(n,['попадание','попадания','попаданий'])}`:'принял попадание'}${places.length?`: ${places.join('; ')}`:''}`;
+      if(fire)s+=out?'. Пожар вспыхнул у надстроек и был скоро локализован':'. Вспыхнул пожар, с ним ещё бьются';
+      if(/надстрой|оруд|башн|мостик|труб/i.test(places.join(' ')))s+='. На верхней палубе раненые, в том числе у орудия';
+      sentences.push(s);
+    }
+    const shots=items.filter(e=>e.kind==='action'&&/открыт огонь|пущена торпеда/.test(e.text));
+    const missed=shots.filter(e=>{
+      const m=e.text.match(/по ([^,]+),/);
+      return m&&!items.some(d=>d.kind==='damage'&&d.text.includes(m[1].trim()));
+    });
+    if(missed.length){
+      const cables=missed.map(e=>Number((e.text.match(/(\d+)\s*каб/)||[])[1])).filter(n=>n>0);
+      const range=cables.length?(Math.min(...cables)===Math.max(...cables)?`${cables[0]} кабельтовых`:`${Math.min(...cables)}–${Math.max(...cables)} кабельтовых`):'';
+      const who=[...new Set(missed.map(e=>(e.text.match(/С «([^»]+)»/)||[])[1]).filter(Boolean))];
+      const subject=who.length===1?`«${who[0]}»`:'Отряд';
+      sentences.push(`${subject}, маневрируя, вёл огонь${range?` с ${range}`:''} — в эти минуты попаданий по тем целям не отмечено`);
+    }
+    if((hits.length||missed.length)&&items.some(e=>/транспорт/i.test(e.text)))sentences.push('Транспорты между тем тянутся к мысу, под защиту береговой батареи');
+    return sentences.join('. ').replace(/\.\s*\./g,'. ').replace(/\s+\./g,'.')+'.';
+  }
   function formatBattleJournalHtml(journal){
     if(!journal)return '<p>Вахтенный журнал ещё не записан.</p>';
     const book=[...(journal.logbook||[])].sort((a,b)=>(a.turn-b.turn)||((a.minute||0)-(b.minute||0)));
     if(!book.length)return '<p class="logbook-head">Вахтенный журнал этой вахты не сохранился.</p>';
-    const lines=book.map(e=>`<p><b>${e.clock}</b> ${e.text}</p>`).join('');
     const flagName=journal.flagshipName||'флагман';
     const kind=journal.flagshipClass==='destroyer'?'Миноносец':'Крейсер';
     const area=journal.area||D.scenario?.area||'район пролива';
-    return `<div class="logbook"><p class="logbook-head">Вахтенный журнал. ${kind} «${flagName}», флагман. ${area}.</p>${lines}</div>`;
+    return `<div class="logbook"><p class="logbook-head">Вахтенный журнал. ${kind} «${flagName}», флагман. ${area}.</p>${diaryParagraphs(book)}</div>`;
   }
   function repairReport(ship, message){
     ship.lastRepair='Ход '+state.turn+' · '+message;
