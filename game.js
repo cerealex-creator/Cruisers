@@ -1245,15 +1245,73 @@
     const area=journal.area||D.scenario?.area||'район пролива';
     return `<div class="logbook"><p class="logbook-head">Вахтенный журнал. ${kind} «${flagName}», флагман. ${area}.</p>${diaryParagraphs(book)}</div>`;
   }
-  function fateLine(s){
-    const name=journalName(s);
-    if(s.escaped)return `${name} — ушёл из района`;
-    if(s.lossKind==='captured')return `${name} — взят призом, флаг спущен`;
-    if(s.lossKind==='surrendered'||(!s.alive&&s.lossKind==='surrendered'))return `${name} — спустил флаг`;
-    if(s.lossKind==='beached')return `${name} — сел на мель и вышел из боя`;
-    if(!s.alive)return `${name} — выведен из строя`;
-    if(s.retreating)return `${name} — отошёл, в строю условно (${s.hp}/${s.maxHp})`;
-    return `${name} — остался на плаву (${s.hp}/${s.maxHp})`;
+  function parseHitReason(reason){
+    const m=String(reason||'').match(/^(торпеда|ББ|ФУГ|арт\.) с «([^»]*)» · (.+)$/);
+    if(!m)return null;
+    const ammo=m[1]==='торпеда'?'торпедой':m[1]==='ББ'?'бронебойным':m[1]==='ФУГ'?'фугасным':'артиллерийским';
+    return {ammo, shooter:m[2], zone:m[3]};
+  }
+  function hitSummary(hits){
+    const groups=new Map();
+    for(const h of hits){
+      if(!groups.has(h.ammo))groups.set(h.ammo,{n:0,zones:new Map()});
+      const g=groups.get(h.ammo);
+      g.n++;
+      g.zones.set(h.zone,(g.zones.get(h.zone)||0)+1);
+    }
+    return [...groups.entries()].map(([ammo,g])=>{
+      const zones=[...g.zones.entries()].map(([z,c])=>c>1?`${z} — ${c}`:z).join(', ');
+      if(ammo==='торпедой')return `${g.n} ${plural(g.n,['торпедное попадание','торпедных попадания','торпедных попаданий'])}${zones?` (${zones})`:''}`;
+      return `${g.n} ${plural(g.n,['попадание','попадания','попаданий'])} ${ammo} снарядом${zones?` (${zones})`:''}`;
+    }).join('; ');
+  }
+  function closingClause(ship, lost, healed){
+    if(ship.lossKind==='captured')return 'Взят призом, флаг спущен.';
+    if(ship.lossKind==='surrendered')return 'Спустил флаг.';
+    if(ship.lossKind==='beached')return 'Сел на мель и вышел из боя.';
+    if(ship.escaped)return 'Ушёл из района.';
+    if(!ship.alive)return 'Выведен из строя.';
+    if((lost||0)<=0)return `Повреждений не было, в строю (${ship.hp}/${ship.maxHp}).`;
+    if(ship.hp>=ship.maxHp)return `К концу боя всё заделано и снова в строю (${ship.hp}/${ship.maxHp}).`;
+    const left=Math.max(0,(ship.maxHp||0)-(ship.hp||0));
+    if((healed||0)>0)return `К концу боя в строю: заделано ${healed}, незакрытыми остались ${left} (${ship.hp}/${ship.maxHp}).`;
+    return `К концу боя в строю с незакрытыми повреждениями (${ship.hp}/${ship.maxHp}).`;
+  }
+  function shipDamageAccount(ship, ledger){
+    const name=journalName(ship);
+    const events=ledger?.[ship.id]?.events||[];
+    const hits=[];
+    let fires=0, floods=0, magazine=0, healed=0, lost=0;
+    for(const e of events){
+      if(e.delta>0){healed+=e.delta;continue;}
+      lost+=-e.delta;
+      const hit=parseHitReason(e.reason);
+      if(hit){hits.push(hit);continue;}
+      if(/погреб/.test(e.reason||''))magazine++;
+      else if(/пожар/.test(e.reason||''))fires++;
+      else if(/затоп/.test(e.reason||''))floods++;
+    }
+    const bits=[];
+    if(hits.length)bits.push(hitSummary(hits));
+    if(fires)bits.push(fires===1?'пожар':`пожар (${fires})`);
+    if(floods)bits.push(floods===1?'вода в трюмах':`вода в трюмах (${floods})`);
+    if(magazine)bits.push('огонь у погреба');
+    const body=bits.length?bits.join('; '):((lost||ledger?.[ship.id]?.lost)?'повреждения корпуса':'повреждений за бой не отмечено');
+    return `${name} — ${body}. ${closingClause(ship, lost||ledger?.[ship.id]?.lost||0, healed)}`;
+  }
+  function damageRoster(journal, side){
+    const ledger=journal.hpLedger||{};
+    const ships=(journal.ships||[]).filter(s=>s.side===side);
+    const skip=s=>s.warehouse||s.post||s.lighthouse;
+    const rows=side==='player'
+      ? ships.filter(s=>!skip(s)&&!s.battery)
+      : ships.filter(s=>{
+          if(skip(s))return false;
+          const hurt=(ledger[s.id]?.lost||0)>0||!s.alive||s.escaped||!!s.lossKind;
+          return hurt;
+        });
+    if(!rows.length)return '<li>За бой повреждений не отмечено.</li>';
+    return rows.map(s=>`<li>${shipDamageAccount(s, ledger)}</li>`).join('');
   }
   function formatStaffReportHtml(journal){
     if(!journal)return '<p>Рапорт ещё не составлен.</p>';
@@ -1274,16 +1332,12 @@
     const endAbs=parseStartClock()+minutes;
     const endClock=`${String(Math.floor(endAbs/60)%24).padStart(2,'0')}:${String(endAbs%60).padStart(2,'0')}`;
     const startClock=D.scenario?.startClock||'10:00';
-    const ships=journal.ships||[];
-    const enemy=ships.filter(s=>s.side==='enemy'&&!s.battery&&!s.warehouse&&!s.post&&!s.lighthouse);
-    const own=ships.filter(s=>s.side==='player');
-    const list=rows=>rows.map(s=>`<li>${fateLine(s)}</li>`).join('')||'<li>Сведений нет</li>';
     return `<div class="staff-report">
       <h3>Начало</h3><p>${start}</p>
       <h3>Обстоятельства</h3><p>${circumstances}</p>
       <h3>Итог</h3><p>${outcome} Потоплено транспортов: ${journal.sunk||0} из ${D.objectiveTransports}.</p>
-      <h3>Противник</h3><ul>${list(enemy)}</ul>
-      <h3>Свои</h3><ul>${list(own)}</ul>
+      <h3>Повреждения противника</h3><ul>${damageRoster(journal,'enemy')}</ul>
+      <h3>Повреждения своих</h3><ul>${damageRoster(journal,'player')}</ul>
       <h3>Время</h3><p>С ${startClock} до ${endClock}. В море ${minutes} минут (${turns} ${plural(turns,['ход','хода','ходов'])}).</p>
     </div>`;
   }
@@ -4330,5 +4384,5 @@
   });
   resize();reset();
   // Точка доступа для автотестов: активируется только при установленном до загрузки флаге window.__CRUISERS_DEBUG__.
-  if(window.__CRUISERS_DEBUG__)window.__CRUISERS_DEBUG__={state,resolveOrders,select,order,beginBattle,reset,ships:()=>state.ships,loadLastBattleJournal,persistBattleJournal,analyzeBattleAnomalies,formatBattleJournalHtml,checkVictory,confirmEndMission,orderSquadronWithdraw,allLivingExtracted,allHealthyExtracted,operationalPlayerShips,shipIsExtracted,flagshipExtractedWithStragglers,lightGunVsArmor,applyGunDamageForTest,projectCourse,headingStepOn};
+  if(window.__CRUISERS_DEBUG__)window.__CRUISERS_DEBUG__={state,resolveOrders,select,order,beginBattle,reset,ships:()=>state.ships,loadLastBattleJournal,persistBattleJournal,analyzeBattleAnomalies,formatBattleJournalHtml,formatStaffReportHtml,checkVictory,confirmEndMission,orderSquadronWithdraw,allLivingExtracted,allHealthyExtracted,operationalPlayerShips,shipIsExtracted,flagshipExtractedWithStragglers,lightGunVsArmor,applyGunDamageForTest,projectCourse,headingStepOn};
 })();
