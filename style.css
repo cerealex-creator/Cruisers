@@ -39,6 +39,9 @@
 .cabin-report{padding:12px 13px;border:1px solid #344a53;border-radius:8px;background:#14242c;font-size:12px;line-height:1.55;color:#c9d2cf}
 .cabin-panel .cabin-report{background:rgba(10,20,26,.42);border-color:rgba(140,175,165,.32);color:#e2ecee;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
 .cabin-report b{color:var(--gold)}
+.logbook{font-family:Palatino,"Iowan Old Style",Georgia,serif;font-size:13px;line-height:1.55}
+.logbook p{margin:0 0 8px}
+.logbook-head{font-variant:small-caps;letter-spacing:.04em;color:#e3b96f;margin-bottom:10px}
 .meta-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
 .meta-actions button{flex:1 1 160px}
 .cabin-panel .meta-actions .secondary{background:rgba(20,36,44,.55);border-color:rgba(120,150,160,.45)}

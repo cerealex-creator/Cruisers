@@ -263,8 +263,21 @@ async function targetClickTest() {
   check(elements.targetOrder.value === 'specific', `селектор цели остался «${elements.targetOrder.value}»`);
 }
 
+async function logbookTest() {
+  const { sandbox, elements } = buildSandbox();
+  const api = sandbox.__CRUISERS_DEBUG__, state = api.state;
+  elements.beginBattleBtn.listeners.click[0]();
+  const open = state.logbook.map(e => `${e.clock} ${e.text}`).join('\n');
+  check(/10:00/.test(open) && /Принято решение/.test(open) && /Сокол/.test(open), `вахтенный журнал не открыт решением: ${open.slice(0,240)}`);
+  check(!/HP/.test(open), 'в вахтенном журнале остались очки корпуса');
+  await api.resolveOrders();
+  const html = api.formatBattleJournalHtml(state.lastBattleJournal || { logbook: state.logbook });
+  check(/Вахтенный журнал/.test(html) && /10:/.test(html), 'рапорт каюты не в форме журнала');
+}
+
 (async () => {
   await navigationTest();
+  await logbookTest();
   await targetClickTest();
   await convoyDefeatTest();
   await escortHuntTest();
