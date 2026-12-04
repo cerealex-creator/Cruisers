@@ -69,8 +69,8 @@
     if(s.battery)return 'на берегу видна орудийная позиция батареи';
     if(s.lighthouse)return 'на южной скале виден маяк';
     if(s.post)return 'на мысу виден сигнальный пост с телеграфной вышкой';
-    if(s.kind==='warehouseS')return 'на южном берегу виден промышленный причал с пакгаузами';
-    if(s.warehouse)return 'на кромке берега видны склады';
+    if(s.kind==='warehouseS')return 'на южном берегу видны пакгаузы на берегу, море за ними';
+    if(s.warehouse)return 'на кромке берега видны склады и причал';
     return 'на берегу видна постройка';
   }
   function landTargetTitle(s){
