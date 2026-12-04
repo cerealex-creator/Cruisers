@@ -414,6 +414,60 @@ async function etaMonotonicTest(){
   if(evaded)check(forecast.eta.some(e=>e&&e.approx), 'уклонение не помечено знаком ≈');
 }
 
+async function journalAudit(){
+  const games=20;
+  let turns=0, disabled=0, rudder=0, all=0;
+  for(let g=1;g<=games;g++){
+    const {sandbox, elements}=buildSandbox();
+    const api=sandbox.__CRUISERS_DEBUG__, state=api.state;
+    elements.beginBattleBtn.listeners.click[0]();
+    let n=0;
+    for(; n<40 && !state.done; n++){
+      for(const ship of state.ships.filter(s=>s.side==='player'&&s.alive)){
+        const order=api.order(ship.id);
+        const hurt=ship.hp/ship.maxHp<.45;
+        const transports=state.ships.filter(s=>s.side==='enemy'&&s.alive&&s.objective).sort((a,b)=>dist(ship,a)-dist(ship,b));
+        const escorts=state.ships.filter(s=>s.side==='enemy'&&s.alive&&!s.objective&&!s.battery&&!s.warehouse&&!s.post&&!s.lighthouse).sort((a,b)=>dist(ship,a)-dist(ship,b));
+        const target=hurt?{x:0,y:20}:(transports[0]||escorts[0]);
+        order.route=target?[{x:target.x,y:target.y}]:[{x:0,y:20}];
+        order.next=0; order.speed=hurt?'fast':'cruise'; order.range=hurt?'far':'close'; order.shell='he'; order.weapon='guns';
+      }
+      await api.resolveOrders();
+    }
+    turns+=n;
+    disabled+=state.ships.filter(s=>!s.objective&&!s.battery&&!s.warehouse&&!s.post&&!s.lighthouse&&(!s.alive||s.crippled||s.deadInWater||s.surrendered)).length;
+    for(const s of state.ships) for(const [z,c] of Object.entries(s.zoneHits||{})){ all+=c; if(z==='руль') rudder+=c; }
+    const book=[...(state.logbook||[])].sort((a,b)=>(a.turn-b.turn)||((a.minute||0)-(b.minute||0)));
+    const texts=book.map(e=>e.text);
+    for(let i=1;i<texts.length;i++) check(texts[i]!==texts[i-1], `журнал ${g}: две одинаковые строки подряд`);
+    let prev=-1;
+    for(const e of book){
+      const abs=(e.turn-1)*5+(e.minute||0);
+      check(abs>=prev, `журнал ${g}: время убывает`);
+      prev=abs;
+    }
+    check(!texts.some(t=>/Ответным огнём/.test(t)), `журнал ${g}: «Ответным огнём» без стреляющего`);
+    check(book.some(e=>e.kind==='decision'), `журнал ${g}: нет решения`);
+    check(book.some(e=>e.kind==='maneuver'), `журнал ${g}: нет манёвра`);
+    for(const t of texts){
+      if(/шпангоут/.test(t)) check(/Витязь|Рюрик|Сокол/.test(t), `журнал ${g}: шпангоуты у чужого — ${t}`);
+      if(/ниже ватерлинии/.test(t)) check(/Витязь|Рюрик|Сокол/.test((t.split('—')[0]||t)), `журнал ${g}: чужая подводная пробоина — ${t}`);
+    }
+    book.forEach((e,i)=>{
+      if(!/рул/.test(e.text)) return;
+      const soon=book.slice(i, i+6).some(x=>/Руль не действует|руль слушается|циркуляц|не слушается/.test(x.text));
+      check(soon, `журнал ${g}: руль без последствия — ${e.text}`);
+    });
+    const html=api.formatBattleJournalHtml(state.lastBattleJournal||{logbook:state.logbook, flagshipId:state.flagshipId, flagshipName:(state.ships.find(s=>s.id===state.flagshipId)||{}).name?.replace(/.*«([^»]+)».*/,'$1')||'', flagshipClass:(state.ships.find(s=>s.id===state.flagshipId)||{}).vesselClass, area:'Жёлтое море, район пролива'});
+    const flag=state.ships.find(s=>s.id===state.flagshipId);
+    const short=(flag?.name||'').match(/«([^»]+)»/);
+    if(state.done&&short) check(html.includes(short[1]), `журнал ${g}: шапка не совпала с флагманом ${short[1]}`);
+  }
+  const share=all?rudder/all:0;
+  console.log(`журнал: руль ${(share*100).toFixed(1)}% (${rudder}/${all}), средняя длина ${(turns/games).toFixed(1)} хода, выведено ${disabled} (${(disabled/games).toFixed(1)} за партию)`);
+  check(all>0&&share<=0.05, `доля руля ${(share*100).toFixed(1)}% > 5%`);
+}
+
 (async () => {
   await navigationTest();
   await projectionTruthTest();
@@ -429,6 +483,7 @@ async function etaMonotonicTest(){
   await convoyDefeatTest();
   await escortHuntTest();
   await orderSelectorTest();
+  await journalAudit();
   for (let i = 1; i <= GAMES; i++) {
     const result = await playGame(i);
     console.log(`игра ${i}: ${result.turns} ходов, завершена: ${result.done ? 'да' : 'нет'}${result.done ? `, итог «${result.title}», потоплено транспортов: ${result.sunk}` : ''}`);

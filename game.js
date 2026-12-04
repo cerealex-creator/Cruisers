@@ -29,9 +29,10 @@
       return { ...item, ...structuredClone(spec), x: item.x * D.gridScale, y: item.y * D.gridScale, speed: cellsForKnots(spec.speedKnots), range: cellsForKm(spec.rangeKm), torpedo: spec.torpedo ? {...spec.torpedo, range: cellsForKm(spec.torpedo.rangeKm)} : undefined, maxHp: spec.hp, alive: true, torpedoes: spec.torpedo?.uses || 0, disabledTurns: 0, suppressedTurns: 0, suppressedThisTurn: false, retreating: false, autoWithdraw: false, contactLevel: enemy?(spec.battery||spec.warehouse||spec.post||spec.lighthouse?2:0):3, rangefinderTurns:0, signalLostTurns:0, zoneHits:{}, routeIndex:0, fireTurns:0, steeringLost:0, magazinePenalty:0, designSpeed: spec.speedKnots, heading: 0, turnCooldown: 0, wake: [], visualMotion: null, movedCellsThisTurn: 0, immobileThisTurn: false, crippled:false, grounded:false, surrendered:false, captured:false, detached:false, scuttled:false, deadInWater:false, heavyEngineHits:0, pressureTurns:0, missionBehavior:null, shotsAt:{}, rangingScore:{}, heFragHits:0, torpedoHits:0, sinkingTurns:0, abandonPending:false, abandonDecision:null, crewRescued:false, survivedRoulette:false, floodWarned:false, lossKind:null, repairing:false, leftExtract:false, smokeLockUntil: enemy?1:null };
     });
     if(mosaicKit?.mask){ runtimeLandMask=mosaicKit.mask; snapUnitsToTerrain(); }
+    for(const s of state.ships){ if(s.side==='player') s.frameMap={...(D.frameCharts?.[s.vesselClass]||D.frameCharts?.cruiser||{})}; }
     state.orders = {};
     state.ships.filter(s => s.side === 'player').forEach(s => state.orders[s.id] = { route: [], next: 0, speed: 'cruise', range: state.doctrine==='preserve'||state.doctrine==='flank'?'far':'normal', weapon: 'guns', shell: state.doctrine==='screen'?'ap':'he', fireMode:'salvo', targetMode:'doctrine', targetId:null, damageControl:'manual', duty:'formation', onRouteEnd:D.course?.onRouteEndDefault||'circulate' });
-    Object.assign(state, { selected: null, turn: 1, sunk: 0, done: false, resolving: false, started:false, reportHistory: [], reportTurn: 1, turnReports: emptyReportGroups(), effects: [], repairs: {}, logbook: [], hitNotes: [], sightings: {silhouettes:[], names:[]}, preview:null, previewOn:state.previewOn!==false });
+    Object.assign(state, { selected: null, turn: 1, sunk: 0, done: false, resolving: false, started:false, reportHistory: [], reportTurn: 1, turnReports: emptyReportGroups(), effects: [], repairs: {}, logbook: [], hitNotes: [], sightings: {silhouettes:[], names:[]}, preview:null, previewOn:state.previewOn!==false, damagePhraseCount:{}, lastExecutedOrders:{} });
     $('resultModal').classList.add('hidden'); $('councilModal').classList.remove('hidden');
     document.querySelectorAll('input[name="doctrine"]').forEach(input => { input.checked = input.value === 'flank'; });
     document.querySelectorAll('input[name="ddMission"]').forEach(input => { input.checked = input.value === 'scout'; });
@@ -198,6 +199,7 @@
     if(result.evaded&&D.avoidance?.reportEvade&&!options.dryRun&&ship.evadeReported!==state.turn){
       ship.evadeReported=state.turn;
       report(`${ship.name}: расхожусь кормой, уклоняюсь вправо.`,'nav',reporterNames.navigator,ship.side==='player'?'own':'enemy');
+      logEvent('maneuver', `${journalName(ship)}: расхожусь кормой, уклоняюсь вправо.`, {minute:1, shipId:ship.id});
     }
     return result.moved;
   }
@@ -361,6 +363,27 @@
     }
     target.hp=Math.max(0, target.hp-amount);
     return amount;
+  }
+  function zoneClassOf(target){
+    if(target?.objective)return 'transport';
+    if(target?.vesselClass==='destroyer')return 'destroyer';
+    return 'cruiser';
+  }
+  function sternAspect(shooter, target, km){
+    const cfg=D.hitZones||{};
+    if((km||0)>(cfg.sternAspectKm??3))return false;
+    const stern=((target.heading||0)+4)%8;
+    return rumberDiff(headingToward(target, shooter), stern)<=(cfg.sternAspectRhumbs??1);
+  }
+  function pickHitZone(shooter, target, ammo, km){
+    const table=D.hitZones?.[zoneClassOf(target)]?.[ammo]||D.hitZones?.[zoneClassOf(target)]?.he||[['надстройки',1]];
+    const boost=sternAspect(shooter, target, km);
+    const mult=D.hitZones?.sternAspectMult??3;
+    const rows=table.map(([name,w])=>[name, boost&&/рул|кормов/.test(name)?w*mult:w]).filter(([,w])=>w>0);
+    let sum=0; for(const [,w] of rows) sum+=w;
+    let roll=Math.random()*sum;
+    for(const [name,w] of rows){roll-=w; if(roll<=0)return name;}
+    return rows[rows.length-1][0];
   }
   function gunLabel(ship){
     if(ship.battery)return 'береговыми орудиями';
@@ -928,42 +951,91 @@
     if(delta<0)row.lost+=-delta; else row.healed+=delta;
     row.events.push({turn:state.turn, delta, reason, hp:ship.hp});
     battleJournal(delta<0?'damage':'heal', `${ship.name}: ${delta>0?'+':''}${delta} HP · ${reason} (стало ${ship.hp}/${ship.maxHp})`, {shipId:ship.id, delta, reason});
-    if(delta<0&&meta.ammo)state.hitNotes.push({id:ship.id,name:ship.name,side:ship.side,zone:meta.zone||reason,ammo:meta.ammo,shooterSide:meta.shooterSide||'',fire:false});
+    if(delta<0&&meta.ammo)state.hitNotes.push({id:ship.id,name:ship.name,side:ship.side,zone:meta.zone||reason,ammo:meta.ammo,shooterSide:meta.shooterSide||'',shooterId:meta.shooterId||null,shooterName:meta.shooterName||'',km:meta.km||0,fireStarted:!!meta.fireStarted});
   }
-  function watchClock(turn){
-    const mins=(Math.max(1,turn||1)-1)*(D.turnMinutes||5);
-    const h=10+Math.floor(mins/60), m=mins%60;
+  function parseStartClock(){
+    const raw=D.scenario?.startClock||'10:00';
+    const [h,m]=String(raw).split(':').map(n=>Number(n)||0);
+    return h*60+m;
+  }
+  function watchClock(turn, minute){
+    const abs=parseStartClock()+(Math.max(1,turn||1)-1)*(D.turnMinutes||5)+(minute||0);
+    const h=Math.floor(abs/60)%24, m=abs%60;
     return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
   }
-  function appendLog(text){
-    if(!text)return;
-    const turn=state.turn||1;
-    const last=state.logbook[state.logbook.length-1];
-    if(last&&last.text===text)return;
-    state.logbook.push({turn, clock:watchClock(turn), text});
+  function absLogMinute(turn, minute){return (Math.max(1,turn)-1)*(D.turnMinutes||5)+(minute||0);}
+  function phraseHash(text){
+    let h=2166136261;
+    for(let i=0;i<text.length;i++) h=Math.imul(h^text.charCodeAt(i), 16777619);
+    return h>>>0;
   }
+  function journalName(ship){
+    const raw=ship?.name||'корабль';
+    return raw.replace(/Эсминец/g,'Миноносец').replace(/эсминец/g,'миноносец');
+  }
+  function logEvent(kind, text, extra={}){
+    if(!text)return;
+    const turn=extra.turn||state.turn||1;
+    let minute=extra.minute||0;
+    const last=state.logbook[state.logbook.length-1];
+    if(last&&absLogMinute(turn, minute)<absLogMinute(last.turn, last.minute||0)) minute=(last.turn===turn?(last.minute||0):minute);
+    if(last&&last.turn===turn&&minute<(last.minute||0)) minute=last.minute||0;
+    let line=text;
+    if(last&&last.text===line){
+      const alt=D.logPhrases?.repeatBreak||['Повторяю донесение короче.','Та же картина с мостика.','Сигнал подтверждён вторично.'];
+      line=alt[phraseHash(line+turn)%alt.length];
+    }
+    if(kind==='damage'){
+      state.damagePhraseCount=state.damagePhraseCount||{};
+      const key=line;
+      state.damagePhraseCount[key]=(state.damagePhraseCount[key]||0)+1;
+      if(state.damagePhraseCount[key]>2) return;
+    }
+    state.logbook.push({turn, minute, clock:watchClock(turn, minute), text:line, kind, shipId:extra.shipId||null});
+  }
+  function appendLog(text, extra){logEvent(extra?.kind||'note', text, extra||{});}
   function relativePoint(ship,target){
     const desired=headingToward(ship,target);
     const rel=(desired-(ship.heading||0)+8)%8;
     return ['прямо по курсу','справа по носу','на правом траверзе','справа по корме','прямо за кормой','слева по корме','на левом траверзе','слева по носу'][rel];
   }
-  function framePhrase(zone){
-    const z=String(zone||'').toLowerCase();
-    if(/нос/.test(z))return 'в носу, район 12 и 13 шпангоутов, выше ватерлинии';
-    if(/корм/.test(z))return 'в корме, район 2 и 3 шпангоутов';
-    if(/машин|котель|кочегар/.test(z))return 'в районе 5 и 6 шпангоутов, у машин';
-    if(/труб/.test(z))return 'у второй дымовой трубы';
-    if(/ватер|подвод|затоп|пробоин/.test(z))return 'ниже ватерлинии, район 4 и 5 шпангоутов';
-    if(/башн|оруд|плутонг|каземат/.test(z))return 'по орудийной установке';
-    if(/дальномер|мост|надстр|рубк/.test(z))return 'по мостику';
-    if(/погреб|крюйт/.test(z))return 'у погреба';
-    if(/рул|штурт/.test(z))return 'по рулю и штуртросам';
-    return 'по корпусу в районе миделя, борт выше ватерлинии';
+  function frameSpan(ship, zone){
+    const pair=ship?.frameMap?.[zone];
+    if(!pair)return '';
+    return pair[0]===pair[1]?`шпангоут ${pair[0]}`:`шпангоуты ${pair[0]}–${pair[1]}`;
   }
-  function ammoPhrase(ammo,shooterSide){
+  function ownDamagePhrase(ship, zone){
+    const span=frameSpan(ship, zone);
+    const tail=span?`, ${span}`:'';
+    if(zone==='кормовая башня')return `попадание в кормовую башню${tail}`;
+    if(zone==='носовая башня')return `попадание в носовую башню${tail}`;
+    if(zone==='борт ниже ватерлинии')return `пробоина ниже ватерлинии${tail}`;
+    if(zone==='борт выше ватерлинии')return `пробоина выше ватерлинии${tail}`;
+    if(zone==='руль')return `руль и штуртросы${tail}`;
+    if(zone==='машинное отделение'||zone==='кочегарка')return `машины и кочегарка${tail}`;
+    if(zone==='дымовая труба')return `дымовая труба${tail}`;
+    if(zone==='надстройки')return `надстройки${tail}`;
+    if(zone==='мостик')return `мостик${tail}`;
+    if(zone==='дальномер')return `дальномерный пост${tail}`;
+    return `${zone}${tail}`;
+  }
+  function observedHitPhrase(target, zone){
+    if(zone==='кормовая башня'||zone==='кормовое орудие')return 'попадание в кормовую надстройку';
+    if(zone==='носовая башня'||zone==='носовое орудие')return 'попадание в носовую башню';
+    if(zone==='борт ниже ватерлинии')return 'осел, дифферент растёт';
+    if(zone==='борт выше ватерлинии')return 'пробоина в надводном борту';
+    if(zone==='руль')return 'рыскает, руль не слушается';
+    if(zone==='машинное отделение'||zone==='кочегарка')return 'ход сбавлен, пар из котельных кожухов';
+    if(zone==='дымовая труба')return 'попадание у дымовой трубы';
+    if(zone==='надстройки')return 'попадание в надстройку';
+    if(zone==='мостик')return 'попадание в мостик';
+    if(zone==='дальномер')return 'разбит дальномерный пост';
+    if(zone==='погреб боезапаса')return 'вспышка у погреба';
+    return 'попадание по корпусу';
+  }
+  function ammoPhrase(ammo){
     if(ammo==='torpedo')return 'торпедой';
     if(ammo==='ap')return 'бронебойным снарядом';
-    if(ammo==='he'&&shooterSide==='enemy')return 'фугасным снарядом (шимоза)';
     return 'фугасным снарядом';
   }
   function receivedVerb(name,n){
@@ -991,8 +1063,13 @@
       flank:'в обходной манёвр для атаки с направления зюйд-зюйд-вест',
       guard:'в охранение, на пеленг у флагмана'
     }[state.destroyerMission]||'отдельным заданием';
-    const aim=state.doctrine==='screen'?'связать охранение боем':'атаковать конвой';
-    appendLog(`Принято решение ${aim} ${formation}. Миноносец «Сокол» направлен ${sokol}.`);
+    const aims={flank:'дальняя дуэль с охранением',screen:'связать охранение',preserve:'сохранить отряд, держась вне решительного боя',convoy:'прямой перехват конвоя'};
+    const convoy=averagePoint(state.ships.filter(s=>s.objective&&s.alive))||{x:16,y:16};
+    const sokolShip=state.ships.find(s=>s.id==='p3'&&s.alive)||flag;
+    const aimPoint=state.destroyerMission==='flank'&&sokolShip?{x:sokolShip.x,y:Math.min(boardSize-2,sokolShip.y+8)}:convoy;
+    const sokolBearing=sokolShip?compassBearing(sokolShip, aimPoint):'ост';
+    logEvent('decision', `Принято решение: ${aims[state.doctrine]||aims.flank}. Крейсера — ${formation}.`, {minute:0, shipId:flag?.id});
+    logEvent('maneuver', `Миноносец «Сокол» направлен ${sokol}, пеленг ${sokolBearing}.`, {minute:0, shipId:'p3'});
   }
   function flushSightings(){
     const sil=(state.sightings.silhouettes||[]).splice(0);
@@ -1000,38 +1077,45 @@
     if(sil.length){
       const counts={};
       for(const s of sil)counts[s.type]=(counts[s.type]||0)+1;
-      const word={транспорт:['транспорт','транспорта','транспортов'],крейсер:['крейсер','крейсера','крейсеров'],эсминец:['эсминец','эсминца','эсминцев']};
+      const word={транспорт:['транспорт','транспорта','транспортов'],крейсер:['крейсер','крейсера','крейсеров'],эсминец:['миноносец','миноносца','миноносцев'],миноносец:['миноносец','миноносца','миноносцев']};
       const bits=Object.entries(counts).map(([type,n])=>`${n} ${plural(n,word[type]||[type,type,type])}`);
       const rel=sil[0].rel||`по пеленгу ${sil[0].bearing||'ост'}`;
       const head=rel.charAt(0).toUpperCase()+rel.slice(1);
-      appendLog(`${head} опознаны силуэты: ${bits.join(' и ')}.`);
+      logEvent('contact', `${head} опознаны силуэты: ${bits.join(' и ')}.`, {minute:0});
     }
-    if(named.length)appendLog(`Названия подтверждены: ${named.map(n=>n.name).join(', ')}.`);
+    if(named.length){
+      const bag={};
+      for(const n of named){const key=journalName({name:n.name});bag[key]=(bag[key]||0)+1;}
+      const bits=Object.entries(bag).map(([name,n])=>n>1&&/транспорт/i.test(name)?`${n} ${plural(n,['транспорт','транспорта','транспортов'])}`:n>1?`${n} — ${name}`:name);
+      logEvent('contact', `Опознаны: ${bits.join(', ')}.`, {minute:1});
+    }
   }
   function flushCombatLog(){
     const notes=(state.hitNotes||[]).splice(0).filter(n=>n.ammo==='he'||n.ammo==='ap'||n.ammo==='torpedo');
     const grouped=new Map();
     for(const n of notes){
-      if(!grouped.has(n.id))grouped.set(n.id,[]);
-      grouped.get(n.id).push(n);
+      const key=`${n.id}|${n.ammo}|${n.shooterId||n.shooterName||''}`;
+      if(!grouped.has(key))grouped.set(key,[]);
+      grouped.get(key).push(n);
     }
-    const own=[],foe=[];
-    for(const [id,list] of grouped){
-      const ship=state.ships.find(s=>s.id===id);
-      const name=list[0].name;
-      const places=[...new Set(list.map(n=>framePhrase(n.zone)))].slice(0,2).join('; ');
-      const he=list.filter(n=>n.ammo==='he').length, ap=list.filter(n=>n.ammo==='ap').length, tp=list.filter(n=>n.ammo==='torpedo').length;
-      const ammo=tp&&!he&&!ap?'torpedo':ap>he?'ap':'he';
-      const fire=list.some(n=>n.fire);
-      const fireBit=fire?(ship&&ship.fireTurns>0?' Пожар не сбит.':' Пожар быстро потушен.'):'';
-      const dead=ship&&!ship.alive?' Корабль выходит из строя.':'';
-      const line=`${name} ${receivedVerb(name,list.length)} ${ammoPhrase(ammo,list[0].shooterSide)} ${places}.${fireBit}${dead}`;
-      (list[0].side==='player'?own:foe).push(line);
+    let i=0;
+    for(const list of grouped.values()){
+      const ship=state.ships.find(s=>s.id===list[0].id);
+      const zone=list[0].zone;
+      const own=list[0].side==='player';
+      const place=own?ownDamagePhrase(ship, zone):observedHitPhrase(ship, zone);
+      const cables=Math.max(1, Math.round((list[0].km||1)*1000/185.2));
+      const shooter=journalName({name:list[0].shooterName||'неизвестный'});
+      const who=journalName(ship)||list[0].name;
+      logEvent('damage', `${who} — ${place}. Огонь «${shooter}», ${cables} каб.`, {minute:2+(i%3), shipId:list[0].id});
+      if(zone==='руль'){
+        logEvent('maneuver', `${who}: заклинило руль, описывает циркуляцию. Управление машинами, сигнал «Руль не действует».`, {minute:4, shipId:list[0].id});
+      }
+      if(list.some(n=>n.fireStarted)){
+        logEvent('damage', `${who}: пожар в надстройке.`, {minute:3, shipId:list[0].id});
+      }
+      i++;
     }
-    if(!own.length&&!foe.length)return;
-    let text=own.join(' ');
-    if(foe.length)text+=(text?' Ответным огнём ': '')+foe.join(' ');
-    appendLog(text);
   }
   function snapshotOrders(label){
     for(const s of alive('player')){
@@ -1077,6 +1161,10 @@
       hpLedger:state.hpLedger,
       log:state.battleLog,
       logbook:(state.logbook||[]).slice(),
+      flagshipId:state.flagshipId,
+      flagshipName:hullName(state.ships.find(s=>s.id===state.flagshipId)||{}),
+      flagshipClass:(state.ships.find(s=>s.id===state.flagshipId)||{}).vesselClass,
+      area:D.scenario?.area,
       anomalies:analyzeBattleAnomalies(),
       ships:state.ships.map(s=>({id:s.id,name:s.name,side:s.side,alive:s.alive,hp:s.hp,maxHp:s.maxHp,x:s.x,y:s.y,objective:!!s.objective,battery:!!s.battery,vesselClass:s.vesselClass,retreating:!!s.retreating,escaped:!!s.escaped,lossKind:s.lossKind||null}))
     };
@@ -1089,15 +1177,20 @@
   }
   function formatBattleJournalHtml(journal){
     if(!journal)return '<p>Вахтенный журнал ещё не записан.</p>';
-    const book=journal.logbook||[];
+    const book=[...(journal.logbook||[])].sort((a,b)=>(a.turn-b.turn)||((a.minute||0)-(b.minute||0)));
     if(!book.length)return '<p class="logbook-head">Вахтенный журнал этой вахты не сохранился.</p>';
     const lines=book.map(e=>`<p><b>${e.clock}</b> ${e.text}</p>`).join('');
-    return `<div class="logbook"><p class="logbook-head">Вахтенный журнал. Крейсер «Витязь», флагман. Жёлтое море, район пролива.</p>${lines}</div>`;
+    const flagName=journal.flagshipName||'флагман';
+    const kind=journal.flagshipClass==='destroyer'?'Миноносец':'Крейсер';
+    const area=journal.area||D.scenario?.area||'район пролива';
+    return `<div class="logbook"><p class="logbook-head">Вахтенный журнал. ${kind} «${flagName}», флагман. ${area}.</p>${lines}</div>`;
   }
   function repairReport(ship, message){
     ship.lastRepair='Ход '+state.turn+' · '+message;
     report(ship.name+' — '+message,'eng',reporterNames.engine,ship.side==='player'?'own':'enemy');
     battleJournal('repair', `${ship.name}: ${message}`, {shipId:ship.id});
+    const helm=/рул|штуртрос/i.test(message);
+    logEvent('repair', helm?`Штуртросы исправлены, руль слушается. ${journalName(ship)}.`:`${journalName(ship)}: ${message}`, {minute:5, shipId:ship.id, kind:'repair'});
   }
   function isHeavyShooter(ship){
     return !!(ship&&(ship.battery||ship.armor>=2||(ship.damage||0)>=3));
@@ -1123,6 +1216,7 @@
     ship.speedKnots=0;ship.speed=0;ship.immobileThisTurn=true;
     if(ship.side==='player'){const o=order(ship.id);if(o)o.damageControl='withdraw';}
     report(`${ship.name}: ${reason}`,'mate',reporterNames.flag,ship.side==='player'?'own':'enemy');
+    logEvent('state', `${journalName(ship)} остановился: ход потерян.`, {minute:4, shipId:ship.id});
     return true;
   }
   function canProvideGunCover(ship){
@@ -1154,6 +1248,7 @@
     clampShipSpeed(ship);
     if(ship.side==='player'){const o=order(ship.id);if(o){o.duty='individual';o.route=[];o.next=0;}}
     report(`${ship.name}: ${reason||'главный калибр выведен — поднимает сигнал о сдаче.'}`,'mate',reporterNames.flag,ship.side==='player'?'own':'enemy');
+    logEvent('state', `${journalName(ship)} спустил флаг.`, {minute:4, shipId:ship.id});
     return true;
   }
   function considerSurrender(ship){
@@ -1221,6 +1316,7 @@
       t.hp=0;state.sunk++;
       recordHpDelta(t, -lost, `приз с «${hullName(captor)}»`);
       report(`${t.name} взят призовой партией с «${hullName(captor)}» — транспорт спущен флаг, команда сдалась.`,'mate',reporterNames.flag,'enemy');
+      logEvent('action', `${journalName(t)} остановился; флаг спущен. Призовая партия с «${journalName(captor)}» у борта.`, {minute:3, shipId:t.id});
       battleJournal('decision', `${t.name}: захват призом у ${captor.name}`, {shipId:t.id, label:'transport-prize'});
     }
   }
@@ -1238,6 +1334,7 @@
     }
     prize.captured=true;prize.alive=false;prize.capturedBy=captor.side;prize.surrendered=true;prize.lossKind='captured';
     report(`${prize.name} расстрелян в упор / взят призом с «${hullName(captor)}» — команда снята, флаг спущен.`,'mate',reporterNames.flag,prize.side==='enemy'?'enemy':'own');
+    logEvent('action', `${journalName(prize)}: флаг спущен, призовая партия с «${journalName(captor)}».`, {minute:3, shipId:prize.id});
     battleJournal('decision', `${prize.name}: приз с ${captor.name}`, {shipId:prize.id, label:'warship-prize'});
     return true;
   }
@@ -1310,13 +1407,16 @@
     if(!ship.alive||ship.battery||ship.objective||ship.surrendered)return false;
     const first=!ship.crippled;
     ship.crippled=true;ship.retreating=true;ship.autoWithdraw=true;
-    ship.steeringLost=Math.max(ship.steeringLost||0,2);
+    // Выход из линии ≠ перебитые штуртросы: руль портит только зона «руль».
     // Выход из линии ≠ полный стоп: ход сбавляется, но корабль ползёт.
     const crawl=Math.max(speedFloor(ship), Math.round((ship.designSpeed||12)*0.4));
     ship.speedKnots=Math.min(ship.speedKnots, crawl);
     clampShipSpeed(ship);
     if(ship.side==='player'){const o=order(ship.id);if(o)o.damageControl='withdraw';}
-    if(first)report(`${ship.name}: ${reason}`,'mate',reporterNames.flag,ship.side==='player'?'own':'enemy');
+    if(first){
+      report(`${ship.name}: ${reason}`,'mate',reporterNames.flag,ship.side==='player'?'own':'enemy');
+      logEvent('state', `${journalName(ship)} вышел из линии, ход сбавлен.`, {minute:4, shipId:ship.id});
+    }
     return first;
   }
   function hasSignalLink(ship){
@@ -1338,6 +1438,7 @@
     let planId=null;
     if(fromFlag)planId=issueAbandonAdvice(ship);
     report(`${ship.name}: ${reason||'вода прибывает'} — затопление через ~${turns} ${plural(turns,['ход','хода','ходов'])}. ${fromFlag?'Запрашиваем решение флагмана: сдача, самозатопление или выброс на мель.':'Связи нет — командир решит сам.'}`,'mate',speaker,ship.side==='player'?'own':'enemy',null,planId);
+    logEvent('state', `${journalName(ship)} оседает, до затопления около ${turns} ходов.`, {minute:4, shipId:ship.id});
     return true;
   }
   function issueAbandonAdvice(ship){
@@ -1407,6 +1508,7 @@
       if(!rescuer||distance(rescuer,sinking)>range)continue;
       sinking.crewRescued=true;
       report(`С «${hullName(rescuer)}»: шлюпки у борта «${hullName(sinking)}» — экипаж снимаем.`,'mate',reporterNames.xo,'own');
+      logEvent('action', `С «${journalName(rescuer)}» шлюпки у борта «${journalName(sinking)}».`, {minute:5, shipId:sinking.id});
       const plan=registerAdvicePlan({
         id:`rescue-${sinking.id}-${state.turn}`,
         shipId:rescuer.id,
@@ -1458,6 +1560,7 @@
       ship.grounded=true;ship.speedKnots=0;ship.speed=0;ship.disabledTurns=99;ship.immobileThisTurn=true;
       ship.sinkingTurns=0;ship.abandonPending=false;ship.lossKind='beached';
       report(`${ship.name}: потеряв ход у берега, сел на мель и вышел из боя.`,'nav',reporterNames.navigator,ship.side==='player'?'own':'enemy');
+      logEvent('state', `${journalName(ship)} сел на мель и вышел из боя.`, {minute:5, shipId:ship.id});
     }
   }
   function nearestHostileRange(ship){
@@ -2988,13 +3091,16 @@
       renderShipPanels();await pause(pace(D.animation.hitMs));state.effects=state.effects.filter(fx=>fx!==impact);draw();return;
     }
     const ddTarget=target.vesselClass==='destroyer';
-    // У миноносцев нет башен: нос/корма — лёгкие орудия; кочегарка решает бой чаще башен.
-    const apZones=target.objective?['машинное отделение','руль','борт ниже ватерлинии','надстройки','борт выше ватерлинии','дымовая труба']:ddTarget?['кочегарка','руль','борт ниже ватерлинии','носовое орудие','погреб боезапаса','борт выше ватерлинии']:['носовая башня','кормовая башня','машинное отделение','руль','погреб боезапаса','борт ниже ватерлинии'];
-    const heZones=target.objective?['надстройки','руль','дымовая труба','машинное отделение','борт выше ватерлинии','борт ниже ватерлинии']:ddTarget?['носовое орудие','кормовое орудие','дымовая труба','руль','надстройки','кочегарка','борт выше ватерлинии']:['носовая башня','кормовая башня','дымовая труба','руль','надстройки','дальномер','мостик','борт выше ватерлинии'];
-    const torpedoZones=target.objective?['борт ниже ватерлинии','машинное отделение','руль','борт выше ватерлинии']:ddTarget?['борт ниже ватерлинии','кочегарка','руль','погреб боезапаса']:['борт ниже ватерлинии','машинное отделение','руль','погреб боезапаса'];
+    if(ship.loggedFireTurn!==state.turn){
+      ship.loggedFireTurn=state.turn;
+      const cables=Math.max(1, Math.round(km*1000/185.2));
+      const how=torpedo?'пущена торпеда':(ammo==='ap'?'открыт огонь бронебойным':'открыт огонь фугасным');
+      logEvent('action', `С «${journalName(ship)}» ${how} по ${journalName(target)}, ${cables} каб.`, {minute:1, shipId:ship.id});
+    }
     const lightArmorHit=!torpedo&&lightGunVsArmor(ship, target);
-    const zoneList=lightArmorHit?(D.lightGunnery.superstructureZones||['надстройки','дымовая труба','дальномер','мостик','борт выше ватерлинии']):(torpedo?torpedoZones:ammo==='ap'?apZones:heZones);
-    const zone=zoneList[Math.floor(Math.random()*zoneList.length)];
+    const zone=lightArmorHit
+      ? (D.lightGunnery.superstructureZones||['надстройки','дымовая труба','дальномер','мостик','борт выше ватерлинии'])[Math.floor(Math.random()*(D.lightGunnery.superstructureZones||['надстройки']).length)]
+      : pickHitZone(ship, target, torpedo?'torpedo':ammo, km);
     const penetrates=ammo==='ap'&&(target.armor===0||Math.random()<(km<=4?.8:km<=7?.6:.35));
     let damage;
     let torpedoFatal=false;
@@ -3069,7 +3175,7 @@
       damage=heavy?Math.round(damage*(LG.vsHeavyArmorHullMult??0)):Math.min(Math.round(damage*(LG.vsArmorHullMult??1)), LG.vsArmorHullCap??1);
     }
     target.hp-=damage;
-    recordHpDelta(target, -damage, `${torpedo?'торпеда':(D.shellTypes[ammo]?.short||'арт.')} с «${hullName(ship)}» · ${zone}`, {ammo:torpedo?'torpedo':ammo, shooterSide:ship.side, zone});
+    recordHpDelta(target, -damage, `${torpedo?'торпеда':(D.shellTypes[ammo]?.short||'арт.')} с «${hullName(ship)}» · ${zone}`, {ammo:torpedo?'torpedo':ammo, shooterSide:ship.side, shooterId:ship.id, shooterName:ship.name, zone, km});
     target.flashUntil=Date.now()+D.animation.hitMs;const impact={type:'hit',shrapnel:!torpedo&&ammo==='he',shipId:target.id,x:target.x,y:target.y,expires:Date.now()+D.animation.hitMs};state.effects.push(impact);animateEffects();renderShipPanels();
     target.zoneHits[zone]=(target.zoneHits[zone]||0)+1;
     let extra=(rouletteHit?' рулетка в упор — тяжёлое накрытие':cruiserCrit?' тяжёлое накрытие лёгкого корпуса':'')+focusNote;
@@ -3123,7 +3229,7 @@
     if(zone==='дымовая труба'&&!target.battery&&target.zoneHits[zone]>=2){target.speedKnots=Math.max(speedFloor(target),target.speedKnots-2);target.speed=cellsForKnots(target.speedKnots);extra+=' тяга падает, ход снижен';}
     if(zone==='руль'){target.steeringLost=Math.max(target.steeringLost,2);extra+=' перебиты штуртросы — курс рыскает, но машины ещё дают ход';}
     if(zone==='погреб боезапаса'&&!lightArmorHit){target.magazinePenalty=Math.max(target.magazinePenalty,3);extra+=' повреждена подача в крюйт-камеру, скорострельность и залп ослаблены';const burst=D.survivability.magazineBurstChance??0.03;if(ammo==='he'&&Math.random()<burst){target.hp-=Math.ceil(target.maxHp*.45);extra+=' вспышка в погребе — детонация';}}
-    if(zone==='борт ниже ватерлинии'){
+    if(zone==='борт ниже ватерлинии'&&!(ammo==='he'&&!torpedo)){
       if(!lightVsArmor)target.hp-=1;
       const heavyHole=ship.battery&&ammo==='ap'&&penetrates;
       const lightGun=!torpedo&&!ship.battery&&(ship.damage||0)<=1;
@@ -3146,7 +3252,7 @@
     const fireBase=lightVsArmor?.25:(ddTarget?.4:.55);
     const fireChance=Math.min(0.9,fireBase*(fireMode.fireChanceMult||1)*(ammo==='he'&&fireModeKey==='rapid'?1.15:1));
     const startedFire=ammo==='he'&&!torpedo&&Math.random()<fireChance;
-    if(startedFire){target.fireTurns=Math.max(target.fireTurns,Math.random()<(fireModeKey==='rapid'?.7:.55)?2:1);target.superstructureFire=!!lightArmorHit;extra+=lightVsArmor?' лёгкий пожар на надстройках':'; пожар грозит погребам и сбивает прицел комендоров';const noted=(state.hitNotes||[]).filter(n=>n.id===target.id).pop();if(noted)noted.fire=true;}
+    if(startedFire){target.fireTurns=Math.max(target.fireTurns,Math.random()<(fireModeKey==='rapid'?.7:.55)?2:1);target.superstructureFire=!!lightArmorHit;extra+=lightVsArmor?' лёгкий пожар на надстройках':'; пожар грозит погребам и сбивает прицел комендоров';const noted=(state.hitNotes||[]).filter(n=>n.id===target.id).pop();if(noted){noted.fire=true;noted.fireStarted=true;}}
     if(lightArmorHit){
       const LG=D.lightGunnery;
       const heavyBelt=(target.armor||0)>=2;
@@ -3336,6 +3442,7 @@
       ship.heading=headingToward(ship, extractionPointFor(ship));
       ship.turnCooldown=0;
       report(`${ship.name}: критические повреждения. ${reporterNames.flag} приказывает выйти из зоны обстрела к зоне отхода — ремонт идёт, но под огнём прирост съедают попадания.`,'mate',reporterNames.flag,'problems');
+      logEvent('maneuver', `${journalName(ship)}: автоотход к зоне на весте.`, {minute:1, shipId:ship.id});
       battleJournal('withdraw', `${ship.name}: автоотход к зоне на весте (критично)`, {shipId:ship.id});
     }
     if(!ship.autoWithdraw)return null;
@@ -3344,6 +3451,7 @@
     if(safety.safeFull){
       ship.autoWithdraw=false;
       report(`${ship.name}: вышел из зоны поражения; можно возобновить исполнение курса.`,'nav',reporterNames.navigator,'own');
+      logEvent('maneuver', `${journalName(ship)}: автоотход снят, вне огня.`, {minute:1, shipId:ship.id});
       battleJournal('withdraw', `${ship.name}: автоотход снят — вне огня`, {shipId:ship.id});
       return null;
     }
@@ -3675,7 +3783,23 @@
       }
     }
   }
-  async function resolveOrders(){if(state.done||state.resolving||!state.started)return;state.resolving=true;state.skip=!!window.__CRUISERS_DEBUG__;state.flights=[];const previousSelection=state.selected;state.selected=null;update();const playerShips=alive('player');
+  function noteOrderChanges(){
+    state.lastExecutedOrders=state.lastExecutedOrders||{};
+    const speedW={slow:'экономный',cruise:'крейсерский',fast:'полный'};
+    const rangeW={far:'дальняя',normal:'боя',close:'ближняя'};
+    for(const s of alive('player')){
+      const o=order(s.id); if(!o)continue;
+      const prev=state.lastExecutedOrders[s.id];
+      const bits=[];
+      if(!prev||prev.heading!==s.heading)bits.push(`лёг на ${['ост','зюйд-ост','зюйд','зюйд-вест','вест','норд-вест','норд','норд-ост'][(s.heading||0)%8]}`);
+      if(!prev||prev.speed!==o.speed)bits.push(`ход ${speedW[o.speed]||o.speed}`);
+      if(!prev||prev.range!==o.range)bits.push(`дистанция ${rangeW[o.range]||o.range}`);
+      if(!prev||prev.shell!==o.shell)bits.push(`снаряд ${o.shell==='ap'?'бронебойный':'фугасный'}`);
+      if(bits.length)logEvent(!prev||prev.heading!==s.heading?'maneuver':'decision', `${journalName(s)}: ${bits.join(', ')}.`, {minute:0, shipId:s.id});
+      state.lastExecutedOrders[s.id]={heading:s.heading,speed:o.speed,range:o.range,shell:o.shell};
+    }
+  }
+  async function resolveOrders(){if(state.done||state.resolving||!state.started)return;state.resolving=true;state.skip=!!window.__CRUISERS_DEBUG__;state.flights=[];const previousSelection=state.selected;state.selected=null;update();noteOrderChanges();const playerShips=alive('player');
     // Начало хода: дымы больше не держатся — силуэт по дистанции / сближению.
     clearOpeningSmokeLocks();
     refreshContacts(true);
@@ -3784,6 +3908,7 @@
       state.ships.push({...spec,id:'reinforce-'+waveIndex,designSpeed:spec.speedKnots,kind:'reinforcement',x:spawnX,y:spawnY,speed:cellsForKnots(spec.speedKnots),range:cellsForKm(spec.rangeKm),maxHp:spec.hp,alive:true,torpedoes:0,disabledTurns:0,retreating:false,contactLevel:1,smokeLockUntil:state.turn,zoneHits:{},routeIndex:0,fireTurns:0,steeringLost:0,magazinePenalty:0,rangefinderTurns:0,signalLostTurns:0,heading:2,turnCooldown:0,wake:[],movedCellsThisTurn:0,immobileThisTurn:false,crippled:false,grounded:false});
       snapUnitsToTerrain();
       report(`Сигнальщики с норда: дымы «${wave.name||spec.name}» (${wave.note||wave.className||'крейсер'}) — чем дольше бой, тем тяжелее калибр.`,'contact',reporterNames.lookout,'contacts');
+      logEvent('contact', `С норда дымы «${wave.name||journalName(spec)}».`, {minute:0});
     }
     state.resolving=false;state.skip=false;state.flights=[];
     if(previousSelection&&alive('player').some(s=>s.id===previousSelection))state.selected=previousSelection;
@@ -3871,6 +3996,7 @@
     state.flagshipEndOffered=true;
     hideEndMissionModal();
     report('Флагман: остаёмся в районе — ищем второстепенные цели. Автозавершение отключено, пока снова не прикажете уходить.','mate',reporterNames.flag,'problems');
+    logEvent('decision', 'Флагман: остаёмся в районе.', {minute:0, shipId:state.flagshipId});
     update();
   }
   function orderSquadronWithdraw(){
@@ -3893,6 +4019,7 @@
       return;
     }
     report('Флагман: всему отряду — полный ход в зону отхода («уходим»). Задание закроется, когда все здоровые корабли войдут в зелёную зону.','mate',reporterNames.flag,'problems');
+    logEvent('decision', 'Отряду — вест, ход полный.', {minute:0, shipId:state.flagshipId});
     update();draw();
   }
   function checkVictory(){
@@ -4039,6 +4166,7 @@
       }else{
         const o=order(selected.id);o.targetMode='specific';o.targetId=ship.id;
         report(`${selected.name}: цель огня — ${ship.name}. Shift+клик или «Сосредоточить огонь отряда» — весь отряд.`,'nav',reporterNames.flag,'problems');
+        logEvent('decision', `${journalName(selected)}: цель — ${journalName(ship)}.`, {minute:0, shipId:selected.id});
       }
       update();draw();return;
     }
@@ -4054,11 +4182,11 @@
   $('shellOrder').addEventListener('change',e=>{if(state.selected){order(state.selected).shell=e.target.value;update();draw();}});
   if($('fireModeOrder'))$('fireModeOrder').addEventListener('change',e=>{if(state.selected){order(state.selected).fireMode=e.target.value;update();draw();}});
   $('targetOrder').addEventListener('change',e=>{if(state.selected){const o=order(state.selected);o.targetMode=e.target.value;if(e.target.value!=='specific'){o.targetId=null;if(state.commandedTargetId&&!alive('player').some(s=>order(s.id).targetId===state.commandedTargetId))state.commandedTargetId=null;}update();draw();}});
-  $('flagshipOrder').addEventListener('change',e=>{const next=state.ships.find(s=>s.id===e.target.value&&s.alive&&s.side==='player');if(!next||commandDisrupted())return;const previous=flagship();if(previous&&previous.id!==next.id)order(previous.id).duty='formation';state.flagshipId=next.id;state.selected=next.id;state.disruptedFlagshipId=null;state.commandDisruptedThrough=0;report(`Флагманом назначен ${next.name}; его курс становится общим курсом отряда.`,'nav',reporterNames.flag,'problems');update();draw();});
-  $('formationOrder').addEventListener('change',e=>{if(commandDisrupted())return;state.formation=e.target.value;report(`Флаг-офицер: отряду приказано перестроиться — ${$('formationOrder').selectedOptions[0].text.toLowerCase()}.`,'nav',reporterNames.flag,'problems');update();draw();});
-  $('dutyOrder').addEventListener('change',e=>{if(!state.selected||!canReceiveOrders(state.ships.find(s=>s.id===state.selected)))return;order(state.selected).duty=e.target.value;const ship=state.ships.find(s=>s.id===state.selected);report(e.target.value==='escort'?`${ship.name}: назначено сопровождение флагмана на охранном пеленге.`:e.target.value==='individual'?`${ship.name}: корабль отделён для самостоятельного задания.`:`${ship.name}: возвращается в общий строй.`,'nav',reporterNames.flag,'problems');update();draw();});
+  $('flagshipOrder').addEventListener('change',e=>{const next=state.ships.find(s=>s.id===e.target.value&&s.alive&&s.side==='player');if(!next||commandDisrupted())return;const previous=flagship();if(previous&&previous.id!==next.id)order(previous.id).duty='formation';state.flagshipId=next.id;state.selected=next.id;state.disruptedFlagshipId=null;state.commandDisruptedThrough=0;report(`Флагманом назначен ${next.name}; его курс становится общим курсом отряда.`,'nav',reporterNames.flag,'problems');logEvent('decision', `Флаг перенесён на ${journalName(next)}.`, {minute:0, shipId:next.id});update();draw();});
+  $('formationOrder').addEventListener('change',e=>{if(commandDisrupted())return;state.formation=e.target.value;report(`Флаг-офицер: отряду приказано перестроиться — ${$('formationOrder').selectedOptions[0].text.toLowerCase()}.`,'nav',reporterNames.flag,'problems');logEvent('maneuver', `Отряду сигнал: ${$('formationOrder').selectedOptions[0].text.toLowerCase()}.`, {minute:0, shipId:state.flagshipId});update();draw();});
+  $('dutyOrder').addEventListener('change',e=>{if(!state.selected||!canReceiveOrders(state.ships.find(s=>s.id===state.selected)))return;order(state.selected).duty=e.target.value;const ship=state.ships.find(s=>s.id===state.selected);report(e.target.value==='escort'?`${ship.name}: назначено сопровождение флагмана на охранном пеленге.`:e.target.value==='individual'?`${ship.name}: корабль отделён для самостоятельного задания.`:`${ship.name}: возвращается в общий строй.`,'nav',reporterNames.flag,'problems');logEvent('maneuver', `${journalName(ship)}: ${e.target.value==='individual'?'отдельный курс':'место в строю'}.`, {minute:0, shipId:ship.id});update();draw();});
   $('damageOrder').addEventListener('change',e=>{if(state.selected){order(state.selected).damageControl=e.target.value;if(e.target.value==='manual')state.ships.find(s=>s.id===state.selected).autoWithdraw=false;update();draw();}});
-  $('groupFocusBtn').addEventListener('click',()=>{if(!state.selected)return;const target=state.ships.find(s=>s.id===order(state.selected).targetId&&s.alive);if(!target)return;const recipients=alive('player').filter(canReceiveOrders);for(const ship of recipients){order(ship.id).targetMode='specific';order(ship.id).targetId=target.id;}report(`Флагом передано приказание сосредоточить огонь на ${target.name}; сигнал приняли ${recipients.length} корабля.`,'nav',reporterNames.flag,'problems');update();draw();});
+  $('groupFocusBtn').addEventListener('click',()=>{if(!state.selected)return;const target=state.ships.find(s=>s.id===order(state.selected).targetId&&s.alive);if(!target)return;const recipients=alive('player').filter(canReceiveOrders);for(const ship of recipients){order(ship.id).targetMode='specific';order(ship.id).targetId=target.id;}report(`Флагом передано приказание сосредоточить огонь на ${target.name}; сигнал приняли ${recipients.length} корабля.`,'nav',reporterNames.flag,'problems');logEvent('decision', `Отряду сигнал: сосредоточить огонь на ${journalName(target)}.`, {minute:0, shipId:state.flagshipId});update();draw();});
   $('clearFocusBtn').addEventListener('click',()=>{if(!state.selected)return;const current=order(state.selected),oldTarget=current.targetId;for(const ship of alive('player'))if(canReceiveOrders(ship)&&(oldTarget?order(ship.id).targetId===oldTarget:ship.id===state.selected)){order(ship.id).targetMode='doctrine';order(ship.id).targetId=null;}report('Особый приоритет отменён на кораблях, принявших сигнал; приказ возвращён к доктрине совета.','nav',reporterNames.flag,'problems');update();draw();});
   document.querySelectorAll('input[name="doctrine"]').forEach(input=>input.addEventListener('change',updateCouncilAdvice));
   document.querySelectorAll('input[name="ddMission"]').forEach(input=>input.addEventListener('change',updateCouncilAdvice));
