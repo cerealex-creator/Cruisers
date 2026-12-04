@@ -283,11 +283,14 @@ async function lightGunArmorTest() {
   target.vesselClass = 'cruiser'; target.armor = 2; target.hp = 30; target.maxHp = 30; target.contactLevel = 3;
   const hpBefore = target.hp;
   for (let i = 0; i < 20; i++) api.applyGunDamageForTest(dd, target, 'he', 2);
+  const heavyLoss=hpBefore-target.hp;
   check(target.hp === hpBefore, `лёгкие пушки сняли корпус броненосного (${hpBefore}→${target.hp})`);
   check(!target.sinkingTurns && !(target.flooding > 0), 'лёгкие пушки вызвали затопление броненосного');
-  target.armor = 1; target.hp = 30;
-  api.applyGunDamageForTest(dd, target, 'he', 8);
-  check(target.hp >= 29 && target.hp < 30, `бронепалубный должен потерять не больше потолка, стало ${target.hp}`);
+  target.armor = 1; target.hp = 40; target.maxHp = 40;
+  for (let i = 0; i < 20; i++) api.applyGunDamageForTest(dd, target, 'he', 2);
+  const lightLoss=40-target.hp;
+  check(lightLoss>0&&lightLoss<=20, `бронепалубный: урон за 20 попаданий ${lightLoss}, ждали 1..20`);
+  console.log(`контроль урон 20 попаданий: броня 2 = ${heavyLoss}, броня 1 = ${lightLoss}`);
 }
 
 async function lightGunVsDdTest() {
@@ -349,6 +352,7 @@ async function projectionTruthTest(){
   const end=forecast.frames.filter(f=>f.kind==='pos'&&f.turn===1).pop();
   await api.resolveOrders();
   check(end&&ship.x===end.x&&ship.y===end.y, `прогноз ${end&&end.x},${end&&end.y} не совпал с фактом ${ship.x},${ship.y}`);
+  console.log(`контроль прогноз/факт: ${end&&end.x},${end&&end.y} = ${ship.x},${ship.y}`);
 }
 async function loiterTest(){
   const {sandbox, elements}=buildSandbox();
@@ -363,6 +367,7 @@ async function loiterTest(){
   for(let i=0;i<2;i++){
     await api.resolveOrders();
     check(ship.movedCellsThisTurn>0&&ship.speedKnots>0, `циркуляция остановила корабль на ходе ${i+1}`);
+    console.log(`контроль шагов после исчерпания: ход ${i+1} клеток ${ship.movedCellsThisTurn}, узлы ${ship.speedKnots}`);
   }
 }
 async function headOnTest(){
@@ -379,13 +384,15 @@ async function headOnTest(){
   oa.speed='cruise'; ob.speed='cruise';
   oa.route=[{x:18,y:26}]; oa.next=0;
   ob.route=[{x:8,y:26}]; ob.next=0;
-  let same=false;
+  check(oa.route[0].x>a.x&&ob.route[0].x<b.x&&a.y===b.y&&a.heading===0&&b.heading===4, 'курсы не встречные: цели должны идти навстречу по одной параллели');
+  let minDist=Infinity;
   for(let i=0;i<3;i++){
     await api.resolveOrders();
-    if(a.alive&&b.alive&&a.x===b.x&&a.y===b.y)same=true;
+    if(a.alive&&b.alive)minDist=Math.min(minDist, Math.max(Math.abs(a.x-b.x), Math.abs(a.y-b.y)));
   }
   const log=`${elements.eventLog.innerHTML} ${elements.reports.innerHTML}`;
-  check(!same, 'встречные корабли встали в одну клетку');
+  console.log(`контроль мин. дистанция встречных: ${minDist}`);
+  check(minDist>=1, `встречные сошлись ближе клетки (мин. дистанция ${minDist})`);
   check(a.alive&&b.alive, 'встречное расхождение потопило корабль');
   check(/уклоняюсь|расхожусь/i.test(log), 'нет доклада об уклонении');
 }

@@ -318,6 +318,7 @@ window.GAME_DATA = {
     cruiser: [
       { className: 'тип «Касаги» · бронепалубный', names: ['Касаги', 'Титосэ'], stats: { hp: 20, armor: 1, speedKnots: 22, rangeKm: 9, damage: 2 } },
       { className: 'тип «Ниитака» · бронепалубный', names: ['Ниитака', 'Цусима'], stats: { hp: 20, armor: 0, speedKnots: 20, rangeKm: 9, damage: 2 } },
+      // Тип «Идзумо» — броненосный крейсер, пояс 178 мм, около 21 уз. (Wikipedia; Мельников). В игре ход 20 уз. — округление баланса, класс и броня 2 не меняются.
       { className: 'тип «Идзумо» · броненосный', names: ['Иватэ'], stats: { hp: 32, armor: 2, speedKnots: 20, rangeKm: 12, damage: 3 } },
       { className: 'тип «Асама» · броненосный', names: ['Асама'], stats: { hp: 32, armor: 2, speedKnots: 21, rangeKm: 12, damage: 3 } },
       { className: 'тип «Адзума» · броненосный', names: ['Адзума'], stats: { hp: 30, armor: 2, speedKnots: 20, rangeKm: 12, damage: 3 } },

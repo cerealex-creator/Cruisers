@@ -3373,12 +3373,9 @@
     return moved;
   }
   function formationMovementPlan(ship,o){
-    const leader=flagship(),leaderOrder=leader&&order(leader.id),factor=leaderOrder?.speed==='slow'?.5:leaderOrder?.speed==='fast'?1.5:1;
-    const leadPace=(leader?.speed||ship.speed)*factor;
-    // Миноносец в строю не режется до хода крейсера — иначе визуально «не быстрее».
-    const steps=Math.max(0,Math.round(ship.vesselClass==='destroyer'
-      ? Math.min(ship.speed, Math.max(leadPace, ship.speed*(factor>=1?1:factor)))
-      : Math.min(ship.speed, leadPace)));
+    const leader=flagship();
+    // Миноносец в строю не режется до хода крейсера — формула в stepsForTurn.
+    const steps=stepsForTurn(ship, o);
     return {steps,travelled:0,move:()=>{
       if(ship.surrendered)return false;
       if(shouldHoldInExtract(ship,o)){ship.autoWithdraw=false;return false;}
@@ -3408,8 +3405,7 @@
       if(ship.surrendered)return {steps:0,travelled:0,move:()=>false};
       if(ship.detached)return autonomousDetachedPlan(ship);
       if(isFormationFollower(ship))return formationMovementPlan(ship,o);
-      const factor=o.speed==='slow'?.5:o.speed==='fast'?1.5:1;
-      return {steps:Math.max(0,Math.round(ship.speed*factor)),travelled:0,move:()=>{
+      return {steps:stepsForTurn(ship, o),travelled:0,move:()=>{
         if(shouldHoldInExtract(ship,o)){ship.autoWithdraw=false;return false;}
         const withdrawal=autoWithdrawalStep(ship,o);if(withdrawal!==null)return withdrawal;
         // Стоим у транспорта только без проложенного курса: огонь в упор / приз.
@@ -3481,7 +3477,7 @@
         ship.x=nx;ship.y=ny;if(ship.x===target.x&&ship.y===target.y)o.next=(o.next||0)+1;return true;
       }};
     }
-    return {steps:Math.max(1,Math.round(ship.speed)),travelled:0,move:()=>{
+    return {steps:stepsForTurn(ship, null),travelled:0,move:()=>{
       if(ship.surrendered)return false;
       if(!D.movement.headingMode&&ship.steeringLost>0){ship.circleDir=ship.circleDir||1;const cy=ship.y+ship.circleDir;if(canMoveTo(ship.x,cy,ship)){ship.y=cy;ship.circleDir*=-1;return true;}ship.circleDir*=-1;}
       if(ship.retreating){
@@ -3617,7 +3613,10 @@
       // Поломка больше не сажает «намертво»: лишь краткое ограничение хода.
       if(ship.disabledTurns>0){ship.disabledTurns--;ship.speedKnots=Math.max(speedFloor(ship), Math.round(ship.speedKnots*0.7));ship.speed=cellsForKnots(ship.speedKnots);}
       clampShipSpeed(ship);
-      return {ship,...movementPlan(ship),travelled:0};
+      const planned=movementPlan(ship);
+      // Отделившийся корабль идёт на 0.6 хода; остальные шаги — stepsForTurn, та же формула, что у прогноза.
+      if(!ship.detached&&!ship.surrendered)planned.steps=stepsForTurn(ship, ship.side==='player'?order(ship.id):null);
+      return {ship,...planned,travelled:0};
     });
     state.turnMovers=movers;return movers;
   }
