@@ -1245,6 +1245,48 @@
     const area=journal.area||D.scenario?.area||'район пролива';
     return `<div class="logbook"><p class="logbook-head">Вахтенный журнал. ${kind} «${flagName}», флагман. ${area}.</p>${diaryParagraphs(book)}</div>`;
   }
+  function fateLine(s){
+    const name=journalName(s);
+    if(s.escaped)return `${name} — ушёл из района`;
+    if(s.lossKind==='captured')return `${name} — взят призом, флаг спущен`;
+    if(s.lossKind==='surrendered'||(!s.alive&&s.lossKind==='surrendered'))return `${name} — спустил флаг`;
+    if(s.lossKind==='beached')return `${name} — сел на мель и вышел из боя`;
+    if(!s.alive)return `${name} — выведен из строя`;
+    if(s.retreating)return `${name} — отошёл, в строю условно (${s.hp}/${s.maxHp})`;
+    return `${name} — остался на плаву (${s.hp}/${s.maxHp})`;
+  }
+  function formatStaffReportHtml(journal){
+    if(!journal)return '<p>Рапорт ещё не составлен.</p>';
+    const book=[...(journal.logbook||[])].sort((a,b)=>(a.turn-b.turn)||((a.minute||0)-(b.minute||0)));
+    const start=book.find(e=>e.kind==='decision')?.text||book.find(e=>e.kind==='contact')?.text||'Отряд вышел в район пролива.';
+    const middle=book.filter(e=>e.kind==='maneuver'||e.kind==='contact').slice(0,3).map(e=>e.text.replace(/\.$/,'')).join('. ');
+    const shots=book.filter(e=>e.kind==='action').length;
+    const hits=book.filter(e=>e.kind==='damage').length;
+    const circumstances=`${middle}${middle?'. ':''}За операцию отмечено открытий огня — ${shots}, попаданий в журнале — ${hits}.`;
+    const outcome={
+      success:'Главная задача выполнена: конвой сорван, отряд выведен.',
+      raid_report:'Конвой полностью не сорван. Отряд вышел из района с докладом об ущербе.',
+      defeat_convoy:'Транспорты ушли под берег. Задача не выполнена.',
+      defeat_fleet:'Отряд выведен из строя. Операция прекращена.'
+    }[journal.outcome]||'Операция окончена.';
+    const turns=Math.max(1, journal.turns||1);
+    const minutes=turns*(D.turnMinutes||5);
+    const endAbs=parseStartClock()+minutes;
+    const endClock=`${String(Math.floor(endAbs/60)%24).padStart(2,'0')}:${String(endAbs%60).padStart(2,'0')}`;
+    const startClock=D.scenario?.startClock||'10:00';
+    const ships=journal.ships||[];
+    const enemy=ships.filter(s=>s.side==='enemy'&&!s.battery&&!s.warehouse&&!s.post&&!s.lighthouse);
+    const own=ships.filter(s=>s.side==='player');
+    const list=rows=>rows.map(s=>`<li>${fateLine(s)}</li>`).join('')||'<li>Сведений нет</li>';
+    return `<div class="staff-report">
+      <h3>Начало</h3><p>${start}</p>
+      <h3>Обстоятельства</h3><p>${circumstances}</p>
+      <h3>Итог</h3><p>${outcome} Потоплено транспортов: ${journal.sunk||0} из ${D.objectiveTransports}.</p>
+      <h3>Противник</h3><ul>${list(enemy)}</ul>
+      <h3>Свои</h3><ul>${list(own)}</ul>
+      <h3>Время</h3><p>С ${startClock} до ${endClock}. В море ${minutes} минут (${turns} ${plural(turns,['ход','хода','ходов'])}).</p>
+    </div>`;
+  }
   function repairReport(ship, message){
     ship.lastRepair='Ход '+state.turn+' · '+message;
     report(ship.name+' — '+message,'eng',reporterNames.engine,ship.side==='player'?'own':'enemy');
@@ -4173,7 +4215,13 @@
     const journal=pending.journal||state.lastBattleJournal||loadLastBattleJournal();
     $('cabinTitle').textContent=pending.title;
     $('cabinLead').textContent=pending.summary||'';
-    $('cabinReport').innerHTML=`<b>Итог операции</b><br>${lines}<br><br><b>К начислению на базе:</b> ${fmt(pending.total)} престижа<br>Сейчас по службе: ${rank.title} · ${career.prestige}${next?` · до «${next.title}» ещё ${Math.max(0,next.need-career.prestige-pending.total)} после базы`:''}<hr class="command-divider">${formatBattleJournalHtml(journal)}`;
+    $('cabinReport').innerHTML=`${formatStaffReportHtml(journal)}<p class="staff-note"><b>К начислению на базе:</b> ${fmt(pending.total)} престижа<br>Сейчас по службе: ${rank.title} · ${career.prestige}${next?` · до «${next.title}» ещё ${Math.max(0,next.need-career.prestige-pending.total)} после базы`:''}<br>${lines}</p><button type="button" class="secondary" id="showJournalBtn">Посмотреть журнал</button><div id="watchJournal" class="hidden">${formatBattleJournalHtml(journal)}</div>`;
+    const journalBtn=$('showJournalBtn');
+    if(journalBtn)journalBtn.addEventListener('click',()=>{
+      const box=$('watchJournal'); if(!box)return;
+      box.classList.toggle('hidden');
+      journalBtn.textContent=box.classList.contains('hidden')?'Посмотреть журнал':'Скрыть журнал';
+    });
     showMetaScreen('cabinScreen');
   }
   function openPatrol(){

@@ -39,7 +39,12 @@
 .cabin-report{padding:12px 13px;border:1px solid #344a53;border-radius:8px;background:#14242c;font-size:12px;line-height:1.55;color:#c9d2cf}
 .cabin-panel .cabin-report{background:rgba(10,20,26,.42);border-color:rgba(140,175,165,.32);color:#e2ecee;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
 .cabin-report b{color:var(--gold)}
-.logbook{font-family:Palatino,"Iowan Old Style",Georgia,serif;font-size:13px;line-height:1.55}
+.staff-report h3{margin:14px 0 4px;font:600 11px 'DM Mono',monospace;letter-spacing:.08em;color:var(--gold);text-transform:uppercase}
+.staff-report p,.staff-report li{font-family:Palatino,"Iowan Old Style",Georgia,serif;font-size:14px;line-height:1.55}
+.staff-report ul{margin:4px 0 0;padding-left:18px}
+.staff-note{margin-top:14px;font-size:11px;color:#b7c6c9}
+#showJournalBtn{margin-top:12px}
+.logbook{font-family:Palatino,"Iowan Old Style",Georgia,serif;font-size:13px;line-height:1.55;margin-top:12px}
 .logbook p{margin:0 0 8px}
 .logbook-head{font-variant:small-caps;letter-spacing:.04em;color:#e3b96f;margin-bottom:10px}
 .meta-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
