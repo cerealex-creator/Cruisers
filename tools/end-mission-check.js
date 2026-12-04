@@ -36,7 +36,7 @@ class Element {
   querySelectorAll(){ return []; }
   closest(){ return null; }
 }
-function build() {
+function build(animated=false) {
   const elements={};
   const document={
     getElementById(id){ return elements[id]||(elements[id]=new Element(id==='battlefield'?'canvas':'div',id)); },
@@ -65,7 +65,12 @@ function build() {
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(root,'data.js'),'utf8'),sandbox,{filename:'data.js'});
   vm.runInContext(fs.readFileSync(path.join(root,'game.js'),'utf8'),sandbox,{filename:'game.js'});
-  return {elements, api:sandbox.__CRUISERS_DEBUG__, state:sandbox.__CRUISERS_DEBUG__.state};
+  const api=sandbox.__CRUISERS_DEBUG__;
+  if(animated){
+    sandbox.__CRUISERS_DEBUG__=false; // обычное поэтапное движение, не «Промотать ход»
+    sandbox.GAME_DATA.animation.turnMs=48;
+  }
+  return {elements, data:sandbox.GAME_DATA, api, state:api.state};
 }
 
 function placeAllHealthyExtracted(state){
@@ -167,4 +172,40 @@ function fail(msg){ console.error('FAIL:', msg); process.exitCode=1; }
   F.api.checkVictory();
   if(!F.state.done){ fail('west extract of all healthy should auto-finish'); return; }
   console.log('OK: west of line auto-finishes for healthy squadron');
+
+  // Отменить выход сразу после совета можно без лишнего круга через границу зоны.
+  const G=build();
+  G.api.beginBattle();
+  if(G.state.done||G.api.allHealthyExtracted()) fail('starting in the zone must not finish by itself');
+  G.elements.emergencyWithdrawBtn.listeners.click[0]();
+  if(!G.state.done) fail('explicit retreat with everyone at the starting anchorage did not finish');
+  else console.log('OK: no false startup finish; explicit recall counts ships already at base');
+
+  // Два корабля ещё у базы, «Сокол» отделился и выполняет южное задание.
+  // Убираем случайный бой: проверяем, доводит ли сам приказ корабль до выхода.
+  for(const button of ['emergencyWithdrawBtn','withdrawMissionBtn','endMissionWithdrawBtn']){
+    const H=build(button==='emergencyWithdrawBtn');
+    H.data.reinforcementWaves=[];
+    H.api.beginBattle();
+    const dd=H.state.ships.find(s=>s.id==='p3');
+    Object.assign(dd,{x:26,y:37,detached:true,leftExtract:true,missionBehavior:'shore_shell'});
+    const ord=H.api.order(dd.id);
+    ord.route=[{x:29,y:35}]; ord.duty='individual';
+    H.state.ships.filter(s=>s.side==='enemy'&&!s.objective&&!s.warehouse&&!s.post&&!s.lighthouse).forEach(s=>s.alive=false);
+    H.elements[button].listeners.click[0]();
+    if(H.state.done) fail('retreat finished before the detached ship arrived');
+    for(let i=0;i<8&&!H.state.done;i++) await H.api.resolveOrders();
+    if(!H.state.done||!H.api.shipIsExtracted(dd)) fail(`${button}: no exit after eight turns; «Сокол» at ${dd.x},${dd.y}`);
+    else console.log(`OK: ${button} brings detached «Сокол» home and finishes`);
+  }
+  const I=build();
+  I.data.reinforcementWaves=[];
+  I.api.beginBattle();
+  I.state.ships.filter(s=>s.side==='enemy'&&!s.objective).forEach(s=>s.alive=false);
+  const scout=I.state.ships.find(s=>s.id==='p3'), ord=I.api.order(scout.id);
+  Object.assign(scout,{x:22,y:22,leftExtract:true,detached:true});
+  Object.assign(ord,{duty:'individual',speed:'slow',route:[{x:22,y:22}],next:1,onRouteEnd:'withdraw',exhaustedOnTurn:0});
+  for(let i=0;i<16&&!I.api.shipIsExtracted(scout);i++) await I.api.resolveOrders();
+  if(!I.api.shipIsExtracted(scout)||ord.speed!=='slow') fail('individual end-of-course withdrawal failed to arrive at the ordered speed');
+  else console.log('OK: individual end-of-course withdrawal reaches the zone');
 })().catch(e=>{ console.error(e); process.exit(1); });

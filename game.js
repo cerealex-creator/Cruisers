@@ -250,8 +250,21 @@
     const ghost={id:ship.id,x:ship.x,y:ship.y,heading:ship.heading||0,turnCooldown:ship.turnCooldown||0,steeringLost:ship.steeringLost||0,objective:!!ship.objective,vesselClass:ship.vesselClass,side:ship.side,loiterSteps:ship.loiterSteps||0,loiterDir:ship.loiterDir||1};
     syncGhost(world, ghost);
     const route=(o?.route||[]).slice(o?.next||0);
+    if(o.withdrawToZone){
+      const plan={route,next:0}, frames=[], eta=[];
+      for(let t=1;t<=horizon&&!inExtractZone(ghost);t++){
+        for(let i=0;i<stepsForTurn(ship,o)&&!inExtractZone(ghost);i++){
+          const moved=fleetExitStep(ghost,plan,world,true);
+          if(!moved&&!ghost.steeringLost&&!plan.route[plan.next]){frames.push({turn:t,kind:'blocked',x:ghost.x,y:ghost.y});break;}
+          if(plan.route===route&&plan.next>eta.length)eta.push({turn:t,approx:false});
+        }
+        frames.push({turn:t,kind:'pos',x:ghost.x,y:ghost.y,heading:ghost.heading});
+      }
+      return {frames,eta,exhaustedTurn:null};
+    }
     const mode=onRouteEndMode(o);
     const frames=[]; const eta=[]; let wp=0, prev=null, approx=false;
+    const exitPlan={route:[],next:0};
     for(let t=1;t<=horizon;t++){
       const steps=stepsForTurn(ship, o);
       for(let i=0;i<steps;i++){
@@ -261,7 +274,10 @@
           const last=route.length?route[route.length-1]:(o.route||[])[ (o.route||[]).length-1 ]||{x:ghost.x,y:ghost.y};
           if(mode==='circulate')point=steerLoiter(ghost, last);
           else if(mode==='hold')point=holdPoint(ghost);
-          else if(mode==='withdraw')point=extractionPointFor(ghost);
+          else if(mode==='withdraw'&&o.route.length){
+            if(inExtractZone(ghost))break;
+            fleetExitStep(ghost,exitPlan,world,true);continue;
+          }
           else break;
         }
         const result=headingStepOn(world, ghost, point, {evade:true, dryRun:true});
@@ -538,7 +554,7 @@
   function refreshShoreShellOrders(ship){
     if(!ship||ship.vesselClass!=='destroyer'||(ship.missionBehavior||state.destroyerMission)!=='shore_shell')return;
     if(ship.surrendered||ship.grounded||ship.deadInWater||ship.autoWithdraw)return;
-    const o=order(ship.id); if(!o)return;
+    const o=order(ship.id); if(!o||o.withdrawToZone)return;
     const left=southernShoreTargets();
     if(!left.length&&ship.shoreShellPhase!=='return'){
       ship.shoreShellPhase='return';
@@ -648,6 +664,88 @@
     }
     if(!o.route.length)o.route.push(escape);
   }
+  // Общий отход заканчивается на любой свободной клетке зоны, а не у одной
+  // общей точки. Поиск по воде допускает и временный обход мыса на восток.
+  const exitHeadings=[4,3,5,2,6,1,7,0];
+  function exitCellOpen(world,ship,x,y){
+    return x>=0&&y>=0&&x<boardSize&&y<boardSize&&!isLand(x,y)
+      &&!world.ships.some(s=>s.id!==ship.id&&s.x===x&&s.y===y)
+      &&!separationOffender(world,x,y,ship);
+  }
+  function fleetExitRoute(ship,world){
+    const start=ship.y*boardSize+ship.x, queue=[start];
+    const parent=new Int32Array(boardSize*boardSize).fill(-1);
+    parent[start]=start;
+    for(let i=0;i<queue.length;i++){
+      const cell=queue[i], x=cell%boardSize, y=Math.floor(cell/boardSize);
+      if(x<=extractXMax()){
+        const turns=[]; let lastDirection=null;
+        for(let p=cell;p!==start;p=parent[p]){
+          const direction=p-parent[p];
+          if(direction!==lastDirection)turns.push({x:p%boardSize,y:Math.floor(p/boardSize)});
+          lastDirection=direction;
+        }
+        return turns.reverse();
+      }
+      for(const h of exitHeadings){
+        const [dx,dy]=RUMBES[h], nx=x+dx, ny=y+dy, next=ny*boardSize+nx;
+        if(parent[next]!==-1||!exitCellOpen(world,ship,nx,ny))continue;
+        parent[next]=cell; queue.push(next);
+      }
+    }
+    return [];
+  }
+  function fleetExitStep(ship,o,world,dryRun=false){
+    if(inExtractZone(ship)||ship.alive===false||ship.grounded||ship.deadInWater||ship.captured||ship.surrendered)return false;
+    if(ship.steeringLost>0){
+      // Приказ не чинит руль. После рыскания проложим путь от фактической позиции.
+      o.route=[]; o.next=0;
+      return headingStepOn(world,ship,null,{dryRun}).moved;
+    }
+    let wp=o.route[o.next];
+    const nextFree=p=>p&&exitCellOpen(world,ship,ship.x+Math.sign(p.x-ship.x),ship.y+Math.sign(p.y-ship.y));
+    if(!nextFree(wp)){
+      o.route=fleetExitRoute(ship,world); o.next=0; wp=o.route[0];
+      if(!wp)return false; // вход занят; повторить после перемещения остальных
+    }
+    const desired=headingToward(ship,wp), diff=(desired-(ship.heading||0)+8)%8;
+    if(D.movement.headingMode){
+      if(ship.turnCooldown>0)ship.turnCooldown--;
+      else if(diff){
+        ship.heading=((ship.heading||0)+(diff<=4?1:7))%8;
+        ship.turnCooldown=Math.max(0,turnCostFor(ship)-1);
+      }
+      // В узком проходе тратим шаг на разворот, не срезая угол через берег.
+      if(ship.heading!==desired)return false;
+    }else ship.heading=desired;
+    ship.x+=Math.sign(wp.x-ship.x); ship.y+=Math.sign(wp.y-ship.y);
+    syncGhost(world,ship);
+    if(ship.x===wp.x&&ship.y===wp.y)o.next++;
+    return true;
+  }
+  function moveOnExitOrder(ship,o){
+    if(inExtractZone(ship))return false;
+    const moved=fleetExitStep(ship,o,snapshotWorld());
+    if(inExtractZone(ship)){
+      ship.autoWithdraw=false;
+      noteExtractProgress();
+    }
+    return moved;
+  }
+  function assignFleetExit(ship){
+    const o=order(ship.id);
+    Object.assign(o,{withdrawToZone:true,duty:'individual',speed:'fast',range:'far',damageControl:'withdraw',
+      targetMode:'escort',targetId:null,weapon:'guns',route:fleetExitRoute(ship,snapshotWorld()),next:0,wpPrev:null});
+    ship.autoWithdraw=!inExtractZone(ship);
+  }
+  function releaseFleetExit(ship){
+    const o=ship&&order(ship.id);
+    if(!o?.withdrawToZone)return;
+    o.withdrawToZone=false;
+    ship.autoWithdraw=false;
+    state.postMissionWithdrawn=false;
+    state.flagshipEndOffered=false;
+  }
   function targetShipsForAction(action, fallbackShip){
     if(action.shipId==='all-cruisers')return alive('player').filter(s=>s.vesselClass==='cruiser'&&!s.surrendered);
     if(action.shipId==='all-players')return alive('player').filter(s=>!s.surrendered&&!isStructure(s));
@@ -665,6 +763,7 @@
         if(!canReceiveOrders(ship)&&ship.id!==state.flagshipId)continue;
         const o=order(ship.id); if(!o)continue;
         const patch=action.patch||{};
+        if(patch.route||patch.duty||action.escapeRoute)releaseFleetExit(ship);
         for(const [k,v] of Object.entries(patch)){
           if(k==='autoWithdraw'){ship.autoWithdraw=!!v;continue;}
           o[k]=v;
@@ -924,15 +1023,15 @@
     return operationalPlayerShips().filter(isHealthyForExtract);
   }
   function shipIsExtracted(ship){
-    return !!(ship&&ship.alive&&inExtractZone(ship)&&ship.leftExtract&&state.extractedIds.includes(ship.id));
+    return !!(ship&&ship.alive&&inExtractZone(ship)&&state.extractedIds.includes(ship.id));
   }
   function noteExtractProgress(){
     for(const ship of alive('player')){
       if(ship.surrendered||ship.captured||ship.grounded||ship.deadInWater)continue;
       if(ship.x>extractXMax())ship.leftExtract=true;
-      else if(ship.leftExtract&&!state.extractedIds.includes(ship.id)){
+      else if((ship.leftExtract||order(ship.id)?.withdrawToZone)&&!state.extractedIds.includes(ship.id)){
         state.extractedIds.push(ship.id);
-        report(`${ship.name}: вошёл в зону отхода — выход из района засчитан.`,'nav',reporterNames.navigator,'own');
+        report(`${ship.name}: ${ship.leftExtract?'вошёл в зону отхода':'уже в зоне отхода'} — выход из района засчитан.`,'nav',reporterNames.navigator,'own');
       }
     }
   }
@@ -2082,7 +2181,7 @@
     const allExtracted=allLivingExtracted();
     return {
       primaryDone, escaped, allExtracted,
-      extractedCount:living.filter(s=>inExtractZone(s)&&s.leftExtract).length,
+      extractedCount:living.filter(shipIsExtracted).length,
       livingCount:living.length,
       destroyersDown, destroyersTotal:destroyers.length,
       cruisersDown, cruisersTotal:cruisers.length,
@@ -2220,6 +2319,11 @@
     $('formationStatus').textContent=commandDisrupted()?'Командование временно потеряно: отряд самостоятельно исполняет последние приказы.':!allInSignal?`Флагман: ${leader?.name||'не назначен'} · ${formationNames[state.formation]}. Нельзя передать общий приказ кораблям вне радиуса связи.${signalText}`:`Флагман: ${leader?.name||'не назначен'} · ${formationNames[state.formation]||state.formation}.${signalText}`;
     const selected = state.ships.find(s => s.id === state.selected && s.alive);
     $('selectionInfo').textContent = selected ? `${selected.name} · корпус ${selected.hp}/${selected.maxHp} · ${selected.disabledTurns ? 'машины повреждены' : `до ${selected.speed.toFixed(1)} кл./ход`}` : 'Выберите свой корабль, чтобы отдать приказ';
+    if(state.postMissionWithdrawn&&!state.done){
+      const ships=operationalPlayerShips();
+      const progress=`Отход отряда: в зоне ${ships.filter(shipIsExtracted).length} из ${ships.length}. ${state.resolving?'Корабли на переходе.':'Для следующего хода нажмите «Исполнить приказы».'}`;
+      $('selectionInfo').textContent=selected?`${$('selectionInfo').textContent} · ${progress}`:progress;
+    }
     $('orderShipName').textContent = selected ? selected.name : 'не выбран';
     const mayCommand=selected&&canReceiveOrders(selected),followsFormation=selected&&isFormationFollower(selected);
     $('dutyOrder').disabled=!mayCommand||state.done||state.resolving||selected?.id===state.flagshipId;
@@ -3733,6 +3837,13 @@
     if(ship.side==='player'){
       const o=order(ship.id);
       if(ship.surrendered)return {steps:0,travelled:0,move:()=>false};
+      if(!o.withdrawToZone&&!isFormationFollower(ship)&&onRouteEndMode(o)==='withdraw'
+        &&routeIsExhausted(o)&&o.exhaustedOnTurn!==state.turn){
+        // Индивидуальный приказ «по исчерпании курса» сохраняет заданный ход.
+        o.withdrawToZone=true; o.route=fleetExitRoute(ship,snapshotWorld()); o.next=0;
+        report(`${ship.name}: курс исчерпан — следую в зону отхода.`,'nav',reporterNames.navigator,'own');
+      }
+      if(o.withdrawToZone)return {steps:stepsForTurn(ship,o),travelled:0,move:()=>moveOnExitOrder(ship,o)};
       if(ship.detached)return autonomousDetachedPlan(ship);
       if(isFormationFollower(ship))return formationMovementPlan(ship,o);
       return {steps:stepsForTurn(ship, o),travelled:0,move:()=>{
@@ -3769,8 +3880,7 @@
               const text={circulate:'Курс исчерпан — держу циркуляцию у точки, ход не теряю.',hold:'Курс исчерпан — держу последний румб.',station:'Курс исчерпан — ложусь в дрейф у последней точки.',withdraw:'Курс исчерпан — ухожу в зону отхода.'}[mode]||'Курс исчерпан.';
               report(`${ship.name}: ${text}`,'nav',reporterNames.navigator,'own');
             }
-            if(mode==='withdraw'&&!o.escapeFromEnd){plotEscapeRoute(ship);o.escapeFromEnd=true;waypoint=o.route[o.next||0];}
-            else if(mode==='station')return false;
+            if(mode==='station')return false;
             else if(mode==='hold')return headingStep(ship, holdPoint(ship));
             else if(mode==='circulate')return headingStep(ship, steerLoiter(ship, o.route[o.route.length-1]));
           }
@@ -4033,7 +4143,6 @@
     clearOpeningSmokeLocks();
     refreshContacts(true);
     warnBatteryEnvelope();
-    enforcePostMissionWithdrawal();
     snapshotOrders('приказ');
     // Уже вплотную без эскорта — приз до движения (иначе «дальняя» дистанция уводит с клетки).
     revealTransportProximity();
@@ -4144,31 +4253,6 @@
     if(previousSelection&&alive('player').some(s=>s.id===previousSelection))state.selected=previousSelection;
     renderReports();update();draw();checkVictory();
   }
-  function enforcePostMissionWithdrawal(){
-    // Пока штаб не выбрал (отход / дуэль / остаться) — не уводить отряд автоматом.
-    if(state.done||state.postMissionWithdrawn||!primaryObjectiveDone())return;
-    if(state.cruiserDuel||state.secondaryStay)return;
-    if(state.convoyChoiceOffered&&!state.endOfferDeferred)return;
-    let changed=0;
-    for(const ship of alive('player')){
-      if(ship.surrendered||ship.grounded||ship.deadInWater)continue;
-      const o=order(ship.id); if(!o)continue;
-      const under=repairSafety(ship).underFire;
-      const hasRoute=o.route?.length&&(o.next||0)<o.route.length;
-      const chasingGhost=o.targetMode==='transport'||(state.doctrine==='convoy'&&!alive('enemy').some(t=>t.objective));
-      if(!(under||!hasRoute||chasingGhost||ship.autoWithdraw))continue;
-      o.duty='individual'; o.speed='fast'; o.range='far'; o.damageControl='withdraw';
-      o.targetMode='escort'; o.weapon='guns';
-      ship.autoWithdraw=true;
-      plotEscapeRoute(ship);
-      changed++;
-      battleJournal('decision', `${ship.name}: автокурс в зону отхода после срыва конвоя`, {shipId:ship.id, label:'post-mission'});
-    }
-    if(changed){
-      state.postMissionWithdrawn=true;
-      report(`Флагман: конвой сорван (${state.sunk} тр.). Отряду — не болтаться под огнём, полный ход в зону отхода.`,'mate',reporterNames.flag,'problems');
-    }
-  }
   function hideEndMissionModal(){
     state.endConfirmVisible=false;
     const modal=$('endMissionModal'); if(modal)modal.classList.add('hidden');
@@ -4228,7 +4312,7 @@
     };
     for(const ship of operationalPlayerShips()){
       const o=order(ship.id); if(!o)continue;
-      ship.autoWithdraw=false;
+      o.withdrawToZone=false; ship.autoWithdraw=false;
       if(ship.vesselClass==='destroyer'){
         o.duty='escort'; o.speed='fast'; o.range='far'; o.weapon='guns'; o.targetMode='escort';
         o.damageControl='withdraw'; o.shell='he'; o.route=[]; o.next=0;
@@ -4249,27 +4333,7 @@
   }
   function orderEmergencyWithdraw(){
     if(state.done||state.resolving||!state.started)return;
-    state.endOfferDeferred=true;
-    state.secondaryStay=false;
-    state.cruiserDuel=false;
-    state.flagshipEndOffered=false;
-    hideEndMissionModal();
-    for(const ship of operationalPlayerShips()){
-      const o=order(ship.id); if(!o)continue;
-      o.duty='individual'; o.speed='fast'; o.range='far'; o.damageControl='withdraw';
-      o.targetMode='escort'; o.weapon='guns';
-      ship.autoWithdraw=true;
-      if(shipIsExtracted(ship)){o.route=[];o.next=0;ship.autoWithdraw=false;continue;}
-      plotEscapeRoute(ship);
-    }
-    state.postMissionWithdrawn=true;
-    report('Флагман: аварийный отход — всем полный ход в зону отхода.','mate',reporterNames.flag,'problems');
-    logEvent('decision', 'Аварийный отход: всему отряду — вест, ход полный.', {minute:0, shipId:state.flagshipId});
-    if(allHealthyExtracted()){
-      finish(missionEndOutcome());
-      return;
-    }
-    update();draw();
+    orderSquadronWithdraw(true);
   }
   function confirmEndMission(){
     if(state.done||state.resolving)return;
@@ -4298,32 +4362,26 @@
     logEvent('decision', 'Флагман: остаёмся в районе.', {minute:0, shipId:state.flagshipId});
     update();
   }
-  function orderSquadronWithdraw(){
+  function orderSquadronWithdraw(emergency=false){
     state.endOfferDeferred=true;
     state.secondaryStay=false;
     state.cruiserDuel=false;
-    state.flagshipEndOffered=false;
+    // Командир уже распорядился ждать отряд: прибытие флагмана не повод
+    // повторно перекрывать карту вопросом «бросить остальных?».
+    state.flagshipEndOffered=true;
     hideEndMissionModal();
-    for(const ship of operationalPlayerShips()){
-      const o=order(ship.id); if(!o)continue;
-      o.duty='individual'; o.speed='fast'; o.range='far'; o.damageControl='withdraw';
-      o.targetMode='escort'; o.weapon='guns';
-      ship.autoWithdraw=true;
-      if(shipIsExtracted(ship)){o.route=[];o.next=0;ship.autoWithdraw=false;continue;}
-      plotEscapeRoute(ship);
-    }
+    for(const ship of operationalPlayerShips())assignFleetExit(ship);
     state.postMissionWithdrawn=true;
+    logEvent('decision', emergency?'Аварийный отход: всему отряду — вест, ход полный.':'Отряду — вест, ход полный.', {minute:0, shipId:state.flagshipId});
     if(allHealthyExtracted()){
       report('Флагман: здоровые корабли уже в зоне отхода — операция закрывается.','mate',reporterNames.flag,'problems');
       finish(missionEndOutcome());
       return;
     }
     report('Флагман: всему отряду — полный ход в зону отхода («уходим»). Задание закроется, когда все здоровые корабли войдут в зелёную зону.','mate',reporterNames.flag,'problems');
-    logEvent('decision', 'Отряду — вест, ход полный.', {minute:0, shipId:state.flagshipId});
     update();draw();
   }
   function checkVictory(){
-    enforcePostMissionWithdrawal();
     noteExtractProgress();
     const fightingShips=alive('player').filter(s=>!s.grounded&&!s.surrendered&&!s.captured&&!s.deadInWater);
     const transportsRemaining=state.ships.filter(s=>s.objective&&s.alive).length;
@@ -4478,11 +4536,12 @@
       update();draw();return;
     }
     if(!selected||!canReceiveOrders(selected)||isFormationFollower(selected)||ship||isLand(x,y))return;
+    releaseFleetExit(selected);
     const route=order(selected.id).route,waypoint=route.findIndex(p=>p.x===x&&p.y===y);
     if(waypoint>=0){route.splice(waypoint);order(selected.id).next=Math.min(order(selected.id).next,route.length);update();draw();return;}
     const last=route.at(-1)||selected;if(distance(last,{x,y})>0)route.push({x,y});update();draw();}
   $('speedOrder').addEventListener('change',e=>{if(state.selected){order(state.selected).speed=e.target.value;update();draw();}});
-  if($('routeEndOrder'))$('routeEndOrder').addEventListener('change',e=>{if(state.selected){order(state.selected).onRouteEnd=e.target.value;order(state.selected).escapeFromEnd=false;update();draw();}});
+  if($('routeEndOrder'))$('routeEndOrder').addEventListener('change',e=>{if(state.selected){releaseFleetExit(state.ships.find(s=>s.id===state.selected));order(state.selected).onRouteEnd=e.target.value;update();draw();}});
   if($('previewToggle'))$('previewToggle').addEventListener('change',e=>{state.previewOn=!!e.target.checked;update();draw();});
   $('rangeOrder').addEventListener('change',e=>{if(state.selected){order(state.selected).range=e.target.value;update();draw();}});
   $('weaponOrder').addEventListener('change',e=>{if(state.selected){order(state.selected).weapon=e.target.value;update();draw();}});
@@ -4491,7 +4550,7 @@
   $('targetOrder').addEventListener('change',e=>{if(state.selected){const o=order(state.selected);o.targetMode=e.target.value;if(e.target.value!=='specific'){o.targetId=null;if(state.commandedTargetId&&!alive('player').some(s=>order(s.id).targetId===state.commandedTargetId))state.commandedTargetId=null;}update();draw();}});
   $('flagshipOrder').addEventListener('change',e=>{const next=state.ships.find(s=>s.id===e.target.value&&s.alive&&s.side==='player');if(!next||commandDisrupted())return;const previous=flagship();if(previous&&previous.id!==next.id)order(previous.id).duty='formation';state.flagshipId=next.id;state.selected=next.id;state.disruptedFlagshipId=null;state.commandDisruptedThrough=0;report(`Флагманом назначен ${next.name}; его курс становится общим курсом отряда.`,'nav',reporterNames.flag,'problems');logEvent('decision', `Флаг перенесён на ${journalName(next)}.`, {minute:0, shipId:next.id});update();draw();});
   $('formationOrder').addEventListener('change',e=>{if(commandDisrupted())return;state.formation=e.target.value;report(`Флаг-офицер: отряду приказано перестроиться — ${$('formationOrder').selectedOptions[0].text.toLowerCase()}.`,'nav',reporterNames.flag,'problems');logEvent('maneuver', `Отряду сигнал: ${$('formationOrder').selectedOptions[0].text.toLowerCase()}.`, {minute:0, shipId:state.flagshipId});update();draw();});
-  $('dutyOrder').addEventListener('change',e=>{if(!state.selected||!canReceiveOrders(state.ships.find(s=>s.id===state.selected)))return;order(state.selected).duty=e.target.value;const ship=state.ships.find(s=>s.id===state.selected);report(e.target.value==='escort'?`${ship.name}: назначено сопровождение флагмана на охранном пеленге.`:e.target.value==='individual'?`${ship.name}: корабль отделён для самостоятельного задания.`:`${ship.name}: возвращается в общий строй.`,'nav',reporterNames.flag,'problems');logEvent('maneuver', `${journalName(ship)}: ${e.target.value==='individual'?'отдельный курс':'место в строю'}.`, {minute:0, shipId:ship.id});update();draw();});
+  $('dutyOrder').addEventListener('change',e=>{const ship=state.ships.find(s=>s.id===state.selected);if(!ship||!canReceiveOrders(ship))return;releaseFleetExit(ship);order(ship.id).duty=e.target.value;report(e.target.value==='escort'?`${ship.name}: назначено сопровождение флагмана на охранном пеленге.`:e.target.value==='individual'?`${ship.name}: корабль отделён для самостоятельного задания.`:`${ship.name}: возвращается в общий строй.`,'nav',reporterNames.flag,'problems');logEvent('maneuver', `${journalName(ship)}: ${e.target.value==='individual'?'отдельный курс':'место в строю'}.`, {minute:0, shipId:ship.id});update();draw();});
   $('damageOrder').addEventListener('change',e=>{if(state.selected){order(state.selected).damageControl=e.target.value;if(e.target.value==='manual')state.ships.find(s=>s.id===state.selected).autoWithdraw=false;update();draw();}});
   $('groupFocusBtn').addEventListener('click',()=>{if(!state.selected)return;const target=state.ships.find(s=>s.id===order(state.selected).targetId&&s.alive);if(!target)return;const recipients=alive('player').filter(canReceiveOrders);for(const ship of recipients){order(ship.id).targetMode='specific';order(ship.id).targetId=target.id;}report(`Флагом передано приказание сосредоточить огонь на ${target.name}; сигнал приняли ${recipients.length} корабля.`,'nav',reporterNames.flag,'problems');logEvent('decision', `Отряду сигнал: сосредоточить огонь на ${journalName(target)}.`, {minute:0, shipId:state.flagshipId});update();draw();});
   $('clearFocusBtn').addEventListener('click',()=>{if(!state.selected)return;const current=order(state.selected),oldTarget=current.targetId;for(const ship of alive('player'))if(canReceiveOrders(ship)&&(oldTarget?order(ship.id).targetId===oldTarget:ship.id===state.selected)){order(ship.id).targetMode='doctrine';order(ship.id).targetId=null;}report('Особый приоритет отменён на кораблях, принявших сигнал; приказ возвращён к доктрине совета.','nav',reporterNames.flag,'problems');update();draw();});
@@ -4500,13 +4559,13 @@
   $('beginBattleBtn').addEventListener('click',beginBattle);
   if($('endMissionFinishBtn'))$('endMissionFinishBtn').addEventListener('click',confirmEndMission);
   if($('endMissionStayBtn'))$('endMissionStayBtn').addEventListener('click',deferEndMission);
-  if($('endMissionWithdrawBtn'))$('endMissionWithdrawBtn').addEventListener('click',orderSquadronWithdraw);
+  if($('endMissionWithdrawBtn'))$('endMissionWithdrawBtn').addEventListener('click',()=>orderSquadronWithdraw());
   if($('endMissionDuelBtn'))$('endMissionDuelBtn').addEventListener('click',orderCruiserDuel);
   if($('withdrawMissionBtn'))$('withdrawMissionBtn').addEventListener('click',()=>{if(state.done||state.resolving||!state.started)return;orderSquadronWithdraw();});
   if($('emergencyWithdrawBtn'))$('emergencyWithdrawBtn').addEventListener('click',orderEmergencyWithdraw);
-  $('clearRouteBtn').addEventListener('click',()=>{if(state.selected){order(state.selected).route=[];order(state.selected).next=0;update();draw();}});
-  $('undoRouteBtn').addEventListener('click',()=>{if(state.selected){const o=order(state.selected);o.route.pop();o.next=Math.min(o.next,o.route.length);update();draw();}});
-  canvas.addEventListener('contextmenu',e=>{e.preventDefault();const ship=state.ships.find(s=>s.id===state.selected&&s.alive);if(ship&&canReceiveOrders(ship)&&!isFormationFollower(ship)){const o=order(ship.id);o.route.pop();o.next=Math.min(o.next,o.route.length);update();draw();}});
+  $('clearRouteBtn').addEventListener('click',()=>{if(state.selected){releaseFleetExit(state.ships.find(s=>s.id===state.selected));order(state.selected).route=[];order(state.selected).next=0;update();draw();}});
+  $('undoRouteBtn').addEventListener('click',()=>{if(state.selected){releaseFleetExit(state.ships.find(s=>s.id===state.selected));const o=order(state.selected);o.route.pop();o.next=Math.min(o.next,o.route.length);update();draw();}});
+  canvas.addEventListener('contextmenu',e=>{e.preventDefault();const ship=state.ships.find(s=>s.id===state.selected&&s.alive);if(ship&&canReceiveOrders(ship)&&!isFormationFollower(ship)){releaseFleetExit(ship);const o=order(ship.id);o.route.pop();o.next=Math.min(o.next,o.route.length);update();draw();}});
   $('executeBtn').addEventListener('click',resolveOrders);
   if($('restartBtn'))$('restartBtn').addEventListener('click',reset);
   if($('cabinToPatrolBtn'))$('cabinToPatrolBtn').addEventListener('click',openPatrol);

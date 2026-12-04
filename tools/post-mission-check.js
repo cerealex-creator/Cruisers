@@ -1,4 +1,5 @@
-// После срыва конвоя отряд не должен болтаться на ост под огнём.
+// После срыва конвоя маршрут меняется по решению командира и доводит отряд до зоны.
+const assert = require('node:assert/strict');
 const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
@@ -45,25 +46,37 @@ function build() {
 }
 
 (async()=>{
-  const {elements, api}=build();
+  const {elements, api, sandbox}=build();
   const state=api.state;
   elements.beginBattleBtn.listeners.click[0]();
   // Ускоряем: сразу топим транспорты и смотрим реакцию отряда.
   for(const t of state.ships.filter(s=>s.objective)){t.hp=0;t.alive=false;state.sunk++;}
-  api.state.ships.filter(s=>s.side==='player').forEach(s=>{s.x=22;s.y=16;});
+  const ships=state.ships.filter(s=>s.side==='player');
+  ships.forEach((s,i)=>{s.x=22;s.y=16+i*2;});
+  // Глухая бухта с выходом на восток. Прямая на запад пересекает сушу.
+  sandbox.GAME_DATA.coast.push({x:7,y:5,w:1,h:7},{x:7,y:4,w:6,h:1},{x:7,y:12,w:6,h:1});
+  sandbox.GAME_DATA.reinforcementWaves=[];
+  state.ships.filter(s=>s.side==='enemy').forEach(s=>s.alive=false);
   // Сбрасываем маршруты — как после выработки курса перехвата.
   for(const s of state.ships.filter(x=>x.side==='player')){const o=api.order(s.id);o.route=[];o.next=0;o.targetMode='transport';}
-  // Один ход resolve должен включить автоотход.
-  await api.resolveOrders();
-  const journal=api.persistBattleJournal('probe');
-  console.log('postMissionWithdrawn', state.postMissionWithdrawn);
-  console.log('anomalies', journal.anomalies);
-  for(const s of state.ships.filter(x=>x.side==='player'&&x.alive)){
-    const o=api.order(s.id);
-    console.log(s.name, 'pos', s.x,s.y, 'auto', s.autoWithdraw, 'dc', o.damageControl, 'route', o.route.slice(0,2));
+  api.checkVictory();
+  assert.equal(elements.endMissionModal.dataset.mode,'offer');
+  assert.ok(!state.postMissionWithdrawn&&ships.every(s=>!api.order(s.id).route.length),'курсы нельзя менять до выбора');
+  elements.endMissionWithdrawBtn.listeners.click[0]();
+  assert.ok(ships.every(s=>api.order(s.id).route.length>0&&api.order(s.id).speed==='fast'));
+  // Брешь занята уже после прокладки курса: у следующего корабля остаётся другой проход.
+  const first=ships[0], route=api.order(first.id).route;
+  const blockedX=first.x+Math.sign(route[0].x-first.x), blockedY=first.y+Math.sign(route[0].y-first.y);
+  state.ships.push({id:'wreck',side:'enemy',alive:true,grounded:true,surrendered:true,
+    name:'Остов',x:blockedX,y:blockedY,hp:1,maxHp:1,speed:0,speedKnots:0});
+  for(let i=0;i<16&&!state.done;i++){
+    await api.resolveOrders();
+    assert.ok(ships.every(s=>s.x!==blockedX||s.y!==blockedY),'проход через занятую клетку');
+    assert.ok(!state.endConfirmVisible,'повторный вопрос прервал исполнение отхода');
   }
-  const stillEast=state.ships.filter(s=>s.side==='player'&&s.alive&&s.x>18&&!s.autoWithdraw);
-  if(stillEast.length){console.error('FAIL: ships still hanging east without withdraw', stillEast.map(s=>s.name)); process.exitCode=1;}
-  else console.log('OK: post-mission withdraw engaged');
-  fs.writeFileSync(path.join(root,'tools','last-journal-dump.json'), JSON.stringify(journal,null,2));
+  assert.equal(state.lastOutcome,'success');
+  assert.ok(ships.every(api.shipIsExtracted),'не весь отряд достиг зоны');
+  console.log('OK: post-convoy orders wait for the choice; all ships reroute around the cape and exit');
+  if(!process.argv.includes('--no-dump'))
+    fs.writeFileSync(path.join(root,'tools','last-journal-dump.json'), JSON.stringify(state.lastBattleJournal,null,2));
 })().catch(e=>{console.error(e);process.exit(1);});
