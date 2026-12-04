@@ -15,6 +15,7 @@
   let cell = 32;
 
   function reset() {
+    chartLegs.clear();
     const usedNames = new Set();
     $('eventLog').innerHTML='';
     state.doctrine = 'flank'; state.destroyerMission = 'scout'; state.formation='column'; state.flagshipId='p1'; state.commandDisruptedThrough=0; state.disruptedFlagshipId=null; state.pace = 1; state.skip = false; state.hover = null; state.marks = []; state.repairs = {}; state.commandedTargetId = null; state.flights = []; state.scoreLog = []; state.extractedIds = []; state.pendingScore = null; state.lastOutcome = null; state.lastTacticalAdvice=''; state.advicePlans={}; state.acceptedPlans={}; state.adviceSeq=0; state.liveReports=[]; state.seenRailIds={}; state.reportUid=0; state.battleLog=[]; state.hpLedger={}; state.postMissionWithdrawn=false; state.endOfferDeferred=false; state.endConfirmVisible=false; state.secondaryStay=false; state.flagshipEndOffered=false; state.convoyChoiceOffered=false; state.cruiserDuel=false;
@@ -249,6 +250,8 @@
     const world=snapshotWorld();
     const ghost={id:ship.id,x:ship.x,y:ship.y,heading:ship.heading||0,turnCooldown:ship.turnCooldown||0,steeringLost:ship.steeringLost||0,objective:!!ship.objective,vesselClass:ship.vesselClass,side:ship.side,loiterSteps:ship.loiterSteps||0,loiterDir:ship.loiterDir||1};
     syncGhost(world, ghost);
+    const active=activePassages.get(ship);
+    if(active)activePassages.set(ghost,{...active});
     const route=(o?.route||[]).slice(o?.next||0);
     if(o.withdrawToZone){
       const plan={route,next:0}, frames=[], eta=[];
@@ -265,11 +268,20 @@
     const mode=onRouteEndMode(o);
     const frames=[]; const eta=[]; let wp=0, prev=null, approx=false;
     const exitPlan={route:[],next:0};
+    const waterCourse=ship.vesselClass==='destroyer';
     for(let t=1;t<=horizon;t++){
-      const steps=stepsForTurn(ship, o);
+      const steps=ship.detached&&ship.missionBehavior==='shore_shell'?Math.max(1,Math.round(ship.speed*.6)):stepsForTurn(ship, o);
       for(let i=0;i<steps;i++){
         if(wp>=route.length&&mode==='station')break;
         let point=route[wp];
+        const shoreApproach=waterCourse&&ship.missionBehavior==='shore_shell'&&(ship.detached||mode==='circulate');
+        if(waterCourse&&(point||shoreApproach)){
+          const result=sailToWaypoint(ghost,point||shoreMovementGoal(ghost,ship),world,true);
+          if(result.moved)frames.push({turn:t,kind:'step',x:ghost.x,y:ghost.y});
+          if(result.blocked){frames.push({turn:t,kind:'blocked',x:ghost.x,y:ghost.y});break;}
+          if(result.arrived&&point){eta[wp++]={turn:t,approx:false};if(wp>=route.length&&!shoreApproach)break;}
+          continue;
+        }
         if(!point){
           const last=route.length?route[route.length-1]:(o.route||[])[ (o.route||[]).length-1 ]||{x:ghost.x,y:ghost.y};
           if(mode==='circulate')point=steerLoiter(ghost, last);
@@ -281,6 +293,7 @@
           else break;
         }
         const result=headingStepOn(world, ghost, point, {evade:true, dryRun:true});
+        if(waterCourse&&result.moved)frames.push({turn:t,kind:'step',x:ghost.x,y:ghost.y});
         if(result.evaded){approx=true;frames.push({turn:t,kind:'evade',x:ghost.x,y:ghost.y,other:result.otherId});}
         if(result.blocked)frames.push({turn:t,kind:'blocked',x:ghost.x,y:ghost.y});
         if(route[wp]){
@@ -528,20 +541,18 @@
       o.fireMode='rapid';
       o.onRouteEnd='circulate';
       ship.shoreShellPhase='outbound';
-      const leader=flagship();
-      const home={x:leader?.x??ship.x,y:leader?.y??ship.y};
       o.route=[
         {x:Math.min(boardSize-6, Math.max(ship.x+8, 24)), y:Math.min(boardSize-4, Math.max(ship.y+4, 18))},
         {x:Math.min(boardSize-5, 28), y:Math.min(boardSize-3, 22)},
         {x:Math.min(boardSize-4, 28), y:Math.min(boardSize-2, 28)},
-        {x:Math.min(boardSize-3, 30), y:Math.min(boardSize-2, 34)},
-        home
+        {x:Math.min(boardSize-3, 30), y:Math.min(boardSize-2, 34)}
       ];
     }else{
       // guard
       o.duty='escort';o.speed='cruise';o.range='far';o.weapon='guns';o.targetMode='escort';o.damageControl='withdraw';
       o.route=[];
     }
+    chartDestroyerOrders(ship);
   }
   function southernShoreTargets(){
     return alive('enemy').filter(s=>(s.lighthouse||s.post||s.kind==='warehouseS')&&!s.battery);
@@ -551,15 +562,25 @@
     if(leader&&leader.alive)return {x:leader.x,y:leader.y};
     return extractionPointFor(ship);
   }
+  function shoreMovementGoal(from,ship){
+    const shore=ship.shoreShellPhase!=='return'&&southernShoreTargets().sort((a,b)=>distance(from,a)-distance(from,b))[0];
+    return shore?{x:Math.max(2,shore.x-6),y:shore.y}:shoreShellReturnPoint(ship);
+  }
+  function approachShoreOrGroup(ship){
+    return !!sailToWaypoint(ship,shoreMovementGoal(ship,ship),snapshotWorld()).moved;
+  }
   function refreshShoreShellOrders(ship){
     if(!ship||ship.vesselClass!=='destroyer'||(ship.missionBehavior||state.destroyerMission)!=='shore_shell')return;
     if(ship.surrendered||ship.grounded||ship.deadInWater||ship.autoWithdraw)return;
     const o=order(ship.id); if(!o||o.withdrawToZone)return;
     const left=southernShoreTargets();
-    if(!left.length&&ship.shoreShellPhase!=='return'){
+    if(ship.shoreShellPhase==='return'&&o.route.length===1&&o.route[0].rendezvous){
+      const home=shoreShellReturnPoint(ship), last=o.route[0];
+      if(last.x!==home.x||last.y!==home.y){o.route=[{...home,rendezvous:true}];o.next=0;}
+    }else if(!left.length&&ship.shoreShellPhase!=='return'){
       ship.shoreShellPhase='return';
       o.targetMode='escort'; o.speed='fast'; o.range='far'; o.duty='individual';
-      o.route=[shoreShellReturnPoint(ship)]; o.next=0; o.exhaustedOnTurn=null;
+      o.route=[{...shoreShellReturnPoint(ship),rendezvous:true}]; o.next=0; o.exhaustedOnTurn=null;
       report(`${ship.name}: южные цели обстреляны / выведены — возвращаюсь к отряду.`,'nav',reporterNames.navigator,'own');
       logEvent('maneuver', `${journalName(ship)}: обстрел юга выполнен, курс к флагману.`, {minute:1, shipId:ship.id});
     }
@@ -669,31 +690,111 @@
   const exitHeadings=[4,3,5,2,6,1,7,0];
   function exitCellOpen(world,ship,x,y){
     return x>=0&&y>=0&&x<boardSize&&y<boardSize&&!isLand(x,y)
-      &&!world.ships.some(s=>s.id!==ship.id&&s.x===x&&s.y===y)
-      &&!separationOffender(world,x,y,ship);
+      &&(!world||(!world.ships.some(s=>s.id!==ship.id&&s.x===x&&s.y===y)&&!separationOffender(world,x,y,ship)));
   }
-  function fleetExitRoute(ship,world){
+  // Без goal ищем вход в зону; с goal — заданную точку. Точку на суше
+  // переносим только на достижимую воду (ближняя клетка за перешейком не годится).
+  function waterPassage(ship,world,goal,allowNearest=false){
     const start=ship.y*boardSize+ship.x, queue=[start];
     const parent=new Int32Array(boardSize*boardSize).fill(-1);
+    const headings=goal?exitHeadings.slice().sort((a,b)=>rumberDiff(a,headingToward(ship,goal))-rumberDiff(b,headingToward(ship,goal))):exitHeadings;
+    const exact=goal&&exitCellOpen(world,ship,goal.x,goal.y);
+    let end=-1, best=Infinity;
     parent[start]=start;
     for(let i=0;i<queue.length;i++){
       const cell=queue[i], x=cell%boardSize, y=Math.floor(cell/boardSize);
-      if(x<=extractXMax()){
-        const turns=[]; let lastDirection=null;
-        for(let p=cell;p!==start;p=parent[p]){
-          const direction=p-parent[p];
-          if(direction!==lastDirection)turns.push({x:p%boardSize,y:Math.floor(p/boardSize)});
-          lastDirection=direction;
-        }
-        return turns.reverse();
+      if(goal?x===goal.x&&y===goal.y:x<=extractXMax()){end=cell;break;}
+      if(goal&&(!exact||allowNearest)){
+        const d=(x-goal.x)**2+(y-goal.y)**2;
+        if(d<best){best=d;end=cell;}
       }
-      for(const h of exitHeadings){
+      for(const h of headings){
         const [dx,dy]=RUMBES[h], nx=x+dx, ny=y+dy, next=ny*boardSize+nx;
         if(parent[next]!==-1||!exitCellOpen(world,ship,nx,ny))continue;
+        if(goal&&dx&&dy&&(isLand(x+dx,y)||isLand(x,y+dy)))continue;
         parent[next]=cell; queue.push(next);
       }
     }
-    return [];
+    if(end<0)return null;
+    const turns=[]; let lastDirection=null;
+    for(let p=end;p!==start;p=parent[p]){
+      const direction=p-parent[p];
+      if(direction!==lastDirection)turns.push({x:p%boardSize,y:Math.floor(p/boardSize)});
+      lastDirection=direction;
+    }
+    return turns.reverse();
+  }
+  function fleetExitRoute(ship,world){return waterPassage(ship,world,null)||[];}
+  const chartLegs=new Map(), activePassages=new WeakMap();
+  function chartLeg(from,to){
+    const key=`${from.x},${from.y}:${to.x},${to.y}`;
+    if(!chartLegs.has(key)){
+      if(chartLegs.size>=1024)chartLegs.clear();
+      chartLegs.set(key,waterPassage(from,null,to));
+    }
+    return chartLegs.get(key);
+  }
+  function chartDestroyerOrders(ship){
+    const o=order(ship.id);
+    if(!o||o.withdrawToZone)return;
+    let from=ship;
+    for(let i=o.next||0;i<o.route.length;i++){
+      const p=o.route[i].chartGoal||o.route[i];
+      const drawn=chartLeg(from,p);
+      if(isLand(p.x,p.y)||!drawn){
+        const path=drawn||waterPassage(from,null,p,true);
+        if(path)o.route[i]={...(path.at(-1)||{x:from.x,y:from.y}),chartGoal:p};
+      }else o.route[i]=p;
+      from=o.route[i];
+    }
+  }
+  function steerPassageStep(ship,wp,world){
+    const desired=headingToward(ship,wp), diff=(desired-(ship.heading||0)+8)%8;
+    if(D.movement.headingMode){
+      if(ship.turnCooldown>0)ship.turnCooldown--;
+      else if(diff){
+        ship.heading=((ship.heading||0)+(diff<=4?1:7))%8;
+        ship.turnCooldown=Math.max(0,turnCostFor(ship)-1);
+      }
+      if(ship.heading!==desired)return false;
+    }else ship.heading=desired;
+    ship.x+=Math.sign(wp.x-ship.x); ship.y+=Math.sign(wp.y-ship.y);
+    syncGhost(world,ship);
+    return true;
+  }
+  function sailToWaypoint(ship,goal,world,dryRun=false){
+    if(ship.alive===false||ship.grounded||ship.deadInWater||ship.captured||ship.surrendered)return {};
+    if(ship.steeringLost>0){
+      activePassages.delete(ship);
+      return headingStepOn(world,ship,null,{dryRun});
+    }
+    let plan=activePassages.get(ship);
+    if(!plan||plan.gx!==goal.x||plan.gy!==goal.y||plan.x!==ship.x||plan.y!==ship.y||plan.mask!==runtimeLandMask){
+      plan={gx:goal.x,gy:goal.y,x:ship.x,y:ship.y,mask:runtimeLandMask,path:chartLeg(ship,goal),i:0};
+      activePassages.set(ship,plan);
+    }
+    if(!plan.path)return {blocked:true};
+    let wp=plan.path[plan.i];
+    if(wp&&!exitCellOpen(world,ship,ship.x+Math.sign(wp.x-ship.x),ship.y+Math.sign(wp.y-ship.y))){
+      plan.path=waterPassage(ship,world,goal); plan.i=0;
+      if(!plan.path){activePassages.delete(ship);return {blocked:true};}
+      wp=plan.path[0];
+    }
+    const moved=!!wp&&steerPassageStep(ship,wp,world);
+    plan.x=ship.x;plan.y=ship.y;
+    if(wp&&ship.x===wp.x&&ship.y===wp.y)plan.i++;
+    // Занятый флагманом пункт сбора достигается рядом, не на клетке его корпуса.
+    const arrived=plan.i===plan.path.length&&(isLand(goal.x,goal.y)||chebyshev(ship,goal)<=1);
+    if(!arrived&&plan.i===plan.path.length)activePassages.delete(ship);
+    return {moved,arrived};
+  }
+  function followDestroyerCourse(ship,o){
+    const result=sailToWaypoint(ship,o.route[o.next||0],snapshotWorld());
+    if(result.arrived){
+      o.next=(o.next||0)+1; o.wpPrev=null;
+      if(o.next===o.route.length)o.exhaustedOnTurn=state.turn;
+    }
+    return !!result.moved;
   }
   function fleetExitStep(ship,o,world,dryRun=false){
     if(inExtractZone(ship)||ship.alive===false||ship.grounded||ship.deadInWater||ship.captured||ship.surrendered)return false;
@@ -708,18 +809,7 @@
       o.route=fleetExitRoute(ship,world); o.next=0; wp=o.route[0];
       if(!wp)return false; // вход занят; повторить после перемещения остальных
     }
-    const desired=headingToward(ship,wp), diff=(desired-(ship.heading||0)+8)%8;
-    if(D.movement.headingMode){
-      if(ship.turnCooldown>0)ship.turnCooldown--;
-      else if(diff){
-        ship.heading=((ship.heading||0)+(diff<=4?1:7))%8;
-        ship.turnCooldown=Math.max(0,turnCostFor(ship)-1);
-      }
-      // В узком проходе тратим шаг на разворот, не срезая угол через берег.
-      if(ship.heading!==desired)return false;
-    }else ship.heading=desired;
-    ship.x+=Math.sign(wp.x-ship.x); ship.y+=Math.sign(wp.y-ship.y);
-    syncGhost(world,ship);
+    if(!steerPassageStep(ship,wp,world))return false;
     if(ship.x===wp.x&&ship.y===wp.y)o.next++;
     return true;
   }
@@ -2482,7 +2572,10 @@
     mapBg.onload = ()=>{
       mosaicKit = buildMosaicKit(mapBg);
       runtimeLandMask = mosaicKit.mask;
+      chartLegs.clear();
       snapUnitsToTerrain();
+      alive('player').filter(s=>s.vesselClass==='destroyer').forEach(chartDestroyerOrders);
+      refreshPreview();
       mapBgState='ready';
       staticLayer=null;
       draw();
@@ -2599,7 +2692,7 @@
       return best;
     };
     for(const ship of state.ships){
-      const lx=Math.round(ship.x/gs), ly=Math.round(ship.y/gs);
+      const lx=Math.floor(ship.x/gs), ly=Math.floor(ship.y/gs);
       const wantLand=isStructure(ship);
       if(logicalLand(lx,ly)===wantLand)continue;
       const spot=findSpot(wantLand, lx, ly);
@@ -2723,7 +2816,16 @@
     let prev = selected;
     ctx.setLineDash([3, 4]); ctx.strokeStyle = '#53d8bd'; ctx.lineWidth = 2; ctx.beginPath();
     ctx.moveTo((prev.x + .5) * cell, (prev.y + .5) * cell);
-    for (const p of o.route.slice(o.next || 0)) { ctx.lineTo((p.x + .5) * cell, (p.y + .5) * cell); prev = p; }
+    for (const p of o.route.slice(o.next || 0)) {
+      if(selected.vesselClass==='destroyer'&&!o.withdrawToZone){
+        const active=prev===selected&&activePassages.get(selected);
+        const points=active&&active.mask===runtimeLandMask&&active.x===prev.x&&active.y===prev.y&&active.gx===p.x&&active.gy===p.y
+          ?active.path?.slice(active.i):chartLeg(prev,p);
+        if(!points)break;
+        for(const v of points)ctx.lineTo((v.x+.5)*cell,(v.y+.5)*cell);
+        prev=points.at(-1)||prev;
+      }else{ctx.lineTo((p.x+.5)*cell,(p.y+.5)*cell);prev=p;}
+    }
     ctx.stroke(); ctx.setLineDash([]);
     o.route.forEach((p, i) => {
       if (i < (o.next || 0)) return;
@@ -2760,7 +2862,7 @@
     if(pos.length){
       ctx.setLineDash([2,5]); ctx.strokeStyle='rgba(180,210,220,.85)'; ctx.lineWidth=1.5; ctx.beginPath();
       ctx.moveTo((ship.x+.5)*cell,(ship.y+.5)*cell);
-      for(const f of pos)ctx.lineTo((f.x+.5)*cell,(f.y+.5)*cell);
+      for(const f of preview.frames)if(f.kind==='step'||f.kind==='pos')ctx.lineTo((f.x+.5)*cell,(f.y+.5)*cell);
       ctx.stroke(); ctx.setLineDash([]);
       const end=pos[0];
       ctx.strokeStyle='rgba(210,230,235,.9)'; ctx.strokeRect((end.x+.15)*cell,(end.y+.15)*cell,cell*.7,cell*.7);
@@ -2794,11 +2896,18 @@
     const remaining = o?.route?.slice(o.next || 0) || [];
     const from = remaining.length ? remaining[remaining.length - 1] : selected;
     const x1 = (from.x + .5) * cell, y1 = (from.y + .5) * cell, x2 = (hover.x + .5) * cell, y2 = (hover.y + .5) * cell;
-    const km = Math.hypot(hover.x - from.x, hover.y - from.y) * D.cellMeters / 1000;
+    const course=selected.vesselClass==='destroyer'&&!isFormationFollower(selected)&&!isLand(hover.x,hover.y)&&!at(hover.x,hover.y);
+    const legs=course?chartLeg(from,hover):null;
+    let length=0, previous=from;
     ctx.setLineDash([2, 4]); ctx.strokeStyle = 'rgba(231,239,241,.55)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(x1, y1);
+    for(const p of (course?(legs||[]):[hover])){
+      ctx.lineTo((p.x+.5)*cell,(p.y+.5)*cell);length+=distance(previous,p);previous=p;
+    }
+    ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = 'rgba(231,239,241,.9)'; ctx.beginPath(); ctx.arc(x2, y2, 3, 0, Math.PI * 2); ctx.fill();
-    const label = `${km.toFixed(1)} км · ${(km * 10 / 1.852).toFixed(0)} каб.`;
+    const km=length*D.cellMeters/1000;
+    const label=course&&!legs?'Нет прохода по воде':`${km.toFixed(1)} км · ${(km*10/1.852).toFixed(0)} каб.`;
     ctx.font = `${Math.max(9, cell * .4)}px 'DM Mono', monospace`;
     const tw = ctx.measureText ? ctx.measureText(label).width : label.length * 6;
     const bx = Math.max(6, Math.min(x2 + 9, cell * boardSize - tw - 12)), by = Math.max(16, y2 - 10);
@@ -3820,9 +3929,9 @@
       // Без связи при задании «обстрел юга»: добить берег или вернуться к флагману.
       if(ship.vesselClass==='destroyer'&&(ship.missionBehavior||state.destroyerMission)==='shore_shell'){
         refreshShoreShellOrders(ship);
-        const shore=southernShoreTargets().sort((a,b)=>distance(ship,a)-distance(ship,b))[0];
-        if(shore&&ship.shoreShellPhase!=='return')return moveToward(ship,{x:Math.max(2,shore.x-6),y:shore.y});
-        return moveToward(ship, shoreShellReturnPoint(ship));
+        const o=order(ship.id);
+        if(o.route[o.next||0])return followDestroyerCourse(ship,o);
+        return approachShoreOrGroup(ship);
       }
       const foe=fighting('enemy').filter(e=>!e.objective&&!e.battery).sort((a,b)=>distance(ship,a)-distance(ship,b))[0];
       if(mainBatteryOut(ship)&&foe&&distance(ship,foe)<=cellsForKm(5)&&Math.random()<.3){
@@ -3868,8 +3977,13 @@
               ?{x:leader.x,y:leader.y}
               :extractionPointFor(ship);
             o.route=[safe]; o.next=0;
-            return moveToward(ship,safe);
+            return !!sailToWaypoint(ship,safe,snapshotWorld()).moved;
           }
+        }
+        if(ship.vesselClass==='destroyer'){
+          if(hasOwnRoute)return followDestroyerCourse(ship,o);
+          if(ship.missionBehavior==='shore_shell'&&onRouteEndMode(o)==='circulate')return approachShoreOrGroup(ship);
+          if(o.exhaustedOnTurn===state.turn)return false;
         }
         if(D.movement.headingMode){
           let waypoint=o.route[o.next||0];
@@ -4536,10 +4650,14 @@
       update();draw();return;
     }
     if(!selected||!canReceiveOrders(selected)||isFormationFollower(selected)||ship||isLand(x,y))return;
+    const o=order(selected.id),route=o.route,next=o.next||0,last=route.length>next?route.at(-1):selected;
+    const waypoint=route.findIndex((p,i)=>i>=next&&p.x===x&&p.y===y);
+    if(waypoint<0&&selected.vesselClass==='destroyer'&&!chartLeg(last,{x,y})){
+      report(`${selected.name}: к этой точке нет прохода по воде. Курс не изменён.`,'nav',reporterNames.navigator,'own');return;
+    }
     releaseFleetExit(selected);
-    const route=order(selected.id).route,waypoint=route.findIndex(p=>p.x===x&&p.y===y);
     if(waypoint>=0){route.splice(waypoint);order(selected.id).next=Math.min(order(selected.id).next,route.length);update();draw();return;}
-    const last=route.at(-1)||selected;if(distance(last,{x,y})>0)route.push({x,y});update();draw();}
+    if(distance(last,{x,y})>0)route.push({x,y});update();draw();}
   $('speedOrder').addEventListener('change',e=>{if(state.selected){order(state.selected).speed=e.target.value;update();draw();}});
   if($('routeEndOrder'))$('routeEndOrder').addEventListener('change',e=>{if(state.selected){releaseFleetExit(state.ships.find(s=>s.id===state.selected));order(state.selected).onRouteEnd=e.target.value;update();draw();}});
   if($('previewToggle'))$('previewToggle').addEventListener('change',e=>{state.previewOn=!!e.target.checked;update();draw();});
@@ -4590,5 +4708,5 @@
   });
   resize();reset();
   // Точка доступа для автотестов: активируется только при установленном до загрузки флаге window.__CRUISERS_DEBUG__.
-  if(window.__CRUISERS_DEBUG__)window.__CRUISERS_DEBUG__={state,resolveOrders,select,order,beginBattle,reset,ships:()=>state.ships,loadLastBattleJournal,persistBattleJournal,analyzeBattleAnomalies,formatBattleJournalHtml,formatStaffReportHtml,checkVictory,confirmEndMission,orderSquadronWithdraw,allLivingExtracted,allHealthyExtracted,operationalPlayerShips,shipIsExtracted,flagshipExtractedWithStragglers,lightGunVsArmor,applyGunDamageForTest,projectCourse,headingStepOn};
+  if(window.__CRUISERS_DEBUG__)window.__CRUISERS_DEBUG__={state,resolveOrders,select,order,beginBattle,reset,ships:()=>state.ships,loadLastBattleJournal,persistBattleJournal,analyzeBattleAnomalies,formatBattleJournalHtml,formatStaffReportHtml,checkVictory,confirmEndMission,orderSquadronWithdraw,allLivingExtracted,allHealthyExtracted,operationalPlayerShips,shipIsExtracted,flagshipExtractedWithStragglers,lightGunVsArmor,applyGunDamageForTest,projectCourse,headingStepOn,isLand};
 })();
