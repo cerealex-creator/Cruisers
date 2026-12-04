@@ -84,8 +84,8 @@
   function landHitPhrase(s){
     if(s.lighthouse)return 'маяк и смотровая';
     if(s.post)return 'бараки и телеграфная вышка';
-    if(s.kind==='warehouseS')return 'пакгаузы и причал';
-    if(s.warehouse)return 'склады и набережная';
+    if(s.kind==='warehouseS')return 'пакгаузы на берегу';
+    if(s.warehouse)return 'склады и причал';
     return 'береговая постройка';
   }
   const alive = side => state.ships.filter(s => s.alive && (!side || s.side === side));
