@@ -275,8 +275,66 @@ async function logbookTest() {
   check(/Вахтенный журнал/.test(html) && /10:/.test(html), 'рапорт каюты не в форме журнала');
 }
 
+async function lightGunArmorTest() {
+  const { sandbox } = buildSandbox();
+  const api = sandbox.__CRUISERS_DEBUG__, state = api.state;
+  const dd = state.ships.find(s => s.id === 'p3');
+  const target = state.ships.find(s => s.side === 'enemy' && !s.objective && !s.battery && !s.warehouse && !s.post && !s.lighthouse);
+  target.vesselClass = 'cruiser'; target.armor = 2; target.hp = 30; target.maxHp = 30; target.contactLevel = 3;
+  const hpBefore = target.hp;
+  for (let i = 0; i < 20; i++) api.applyGunDamageForTest(dd, target, 'he', 2);
+  check(target.hp === hpBefore, `лёгкие пушки сняли корпус броненосного (${hpBefore}→${target.hp})`);
+  check(!target.sinkingTurns && !(target.flooding > 0), 'лёгкие пушки вызвали затопление броненосного');
+  target.armor = 1; target.hp = 30;
+  api.applyGunDamageForTest(dd, target, 'he', 8);
+  check(target.hp >= 29 && target.hp < 30, `бронепалубный должен потерять не больше потолка, стало ${target.hp}`);
+}
+
+async function lightGunVsDdTest() {
+  const { sandbox } = buildSandbox();
+  const api = sandbox.__CRUISERS_DEBUG__, state = api.state;
+  const dd = state.ships.find(s => s.id === 'p3');
+  const foe = state.ships.find(s => s.id === 'e1');
+  foe.armor = 0; foe.vesselClass = 'destroyer'; foe.hp = 12;
+  const before = foe.hp;
+  api.applyGunDamageForTest(dd, foe, 'he', 2);
+  check(foe.hp < before, `пушки миноносца не сняли корпус эсминца (${before}→${foe.hp})`);
+}
+
+async function ddStandoffTest() {
+  const { sandbox, elements } = buildSandbox();
+  const api = sandbox.__CRUISERS_DEBUG__, state = api.state;
+  elements.beginBattleBtn.listeners.click[0]();
+  const dd = state.ships.find(s => s.id === 'e1');
+  const cruiser = state.ships.find(s => s.id === 'p1');
+  dd.torpedoes = 0; dd.x = 12; dd.y = 20; dd.alive = true;
+  cruiser.x = 12; cruiser.y = 12; cruiser.grounded = true; cruiser.alive = true;
+  for (const s of state.ships.filter(s => s.side === 'player' && s.id !== 'p1')) { s.x = 2; s.y = 16; s.grounded = true; }
+  const minKm = sandbox.GAME_DATA.ddDoctrine.standoffFromCruisersKm;
+  const minCells = minKm * 1000 / sandbox.GAME_DATA.cellMeters - 1;
+  for (let i = 0; i < 5; i++) await api.resolveOrders();
+  const distNow = Math.hypot(dd.x - cruiser.x, dd.y - cruiser.y);
+  check(distNow >= minCells, `эсминец без торпед сблизился с крейсером (${distNow.toFixed(1)} < ${minCells})`);
+}
+
+async function lightGunSymmetryTest() {
+  const { sandbox } = buildSandbox();
+  const api = sandbox.__CRUISERS_DEBUG__, state = api.state;
+  const sokol = state.ships.find(s => s.id === 'p3');
+  const asama = state.ships.find(s => s.id === 'e1');
+  asama.vesselClass = 'cruiser'; asama.armor = 2; asama.objective = false; asama.battery = false; asama.name = 'Крейсер «Асама»'; asama.hp = 32; asama.maxHp = 32;
+  const before = asama.hp;
+  for (let i = 0; i < 10; i++) api.applyGunDamageForTest(sokol, asama, 'he', 3);
+  check(asama.hp === before, `«Сокол» снял корпус «Асамы» (${before}→${asama.hp})`);
+  check(api.lightGunVsArmor(sokol, asama), 'правило не симметрично для «Сокола»');
+}
+
 (async () => {
   await navigationTest();
+  await lightGunArmorTest();
+  await lightGunVsDdTest();
+  await ddStandoffTest();
+  await lightGunSymmetryTest();
   await logbookTest();
   await targetClickTest();
   await convoyDefeatTest();

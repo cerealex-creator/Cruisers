@@ -146,6 +146,25 @@ window.GAME_DATA = {
     // Эсминцы на mid+ почти не бьют насмерть до пристрелки.
     ddOpeningFarKm: 3.2
   },
+  // Лёгкие пушки миноносцев (75/57/47 мм) по броне крейсера — только надстройки.
+  // Пояс 150–178 мм непробиваем. Торпеды этим блоком не регулируются.
+  lightGunnery: {
+    vsHeavyArmorHullMult: 0,
+    vsArmorHullMult: 0.35,
+    vsArmorHullCap: 1,
+    vsArmorFloodChance: 0,
+    superstructureFireChance: 0.18,
+    rangefinderKillChance: 0.12,
+    suppressionChance: 0.25,
+    superstructureZones: ['надстройки', 'дымовая труба', 'дальномер', 'мостик', 'борт выше ватерлинии', 'орудийный двор']
+  },
+  // Эсминец — торпедный охотник, не артиллерийский дуэлянт крейсера.
+  ddDoctrine: {
+    standoffFromCruisersKm: 5,
+    gunDuelMaxKm: 3,
+    selfDefenseKm: 3.5,
+    torpedoCommitKm: 4
+  },
   // Порог вынужденного выхода / сдачи; потопление — редкость (погреб или сильное затопление).
   survivability: {
     crippleRatio: 0.42,

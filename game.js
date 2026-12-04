@@ -206,6 +206,34 @@
     if(state.liveReports.length>14)state.liveReports=state.liveReports.slice(-14);
     renderReports();
   }
+  function lightGunVsArmor(shooter, target){
+    return !!(shooter&&target&&shooter.vesselClass==='destroyer'&&!shooter.battery&&!target.objective&&!isStructure(target)&&(target.armor||0)>=1);
+  }
+  function applyGunDamageForTest(shooter, target, ammo='he', baseDamage=1){
+    const amount=Math.max(0, baseDamage??shooter?.damage??1);
+    if(ammo==='torpedo'){
+      const loss=Math.max(2, Math.ceil(target.maxHp*(D.combat.torpedoSingleHpFrac??0.28)));
+      target.hp=Math.max(0, target.hp-loss);
+      return loss;
+    }
+    if(lightGunVsArmor(shooter, target)){
+      const LG=D.lightGunnery;
+      const heavy=(target.armor||0)>=2;
+      const hull=heavy
+        ? Math.round(amount*(LG.vsHeavyArmorHullMult??0))
+        : Math.min(Math.round(amount*(LG.vsArmorHullMult??1)), LG.vsArmorHullCap??1);
+      target.hp=Math.max(0, target.hp-hull);
+      if(Math.random()<(LG.superstructureFireChance??0)){
+        target.fireTurns=Math.max(target.fireTurns||0, 2);
+        target.superstructureFire=true;
+      }
+      if(Math.random()<(LG.rangefinderKillChance??0))target.rangefinderTurns=Math.max(target.rangefinderTurns||0, 2);
+      if(Math.random()<(LG.suppressionChance??0))target.magazinePenalty=Math.max(target.magazinePenalty||0, 1);
+      return hull;
+    }
+    target.hp=Math.max(0, target.hp-amount);
+    return amount;
+  }
   function gunLabel(ship){
     if(ship.battery)return 'береговыми орудиями';
     if(ship.vesselClass==='destroyer')return 'орудиями миноносца';
@@ -1388,7 +1416,7 @@
           if(!withdrawing){ship.hp-=1;recordHpDelta(ship,-1,'пожар');report(`${ship.name}: пожар продолжается; комендоры плохо видят цели, залп сбит.`,'eng',reporterNames.engine,ship.side==='player'?'own':'enemy');}
           else report(`${ship.name}: пожар ещё есть, но аварийная партия уже у рукавов.`,'eng',reporterNames.engine,ship.side==='player'?'own':'enemy');
           ship.fireTurns--;
-          if(ship.fireTurns>0&&!withdrawing&&Math.random()<.08){const mag=Math.ceil(ship.maxHp*.25);ship.hp-=mag;recordHpDelta(ship,-mag,'пожар у погреба');ship.magazinePenalty=3;report(`${ship.name}: огонь добрался до крюйт-камеры — вспышка ослабила подачу снарядов.`,'mate',reporterNames.flag,ship.side==='player'?'own':'enemy');}
+          if(ship.fireTurns>0&&!ship.superstructureFire&&!withdrawing&&Math.random()<.08){const mag=Math.ceil(ship.maxHp*.25);ship.hp-=mag;recordHpDelta(ship,-mag,'пожар у погреба');ship.magazinePenalty=3;report(`${ship.name}: огонь добрался до крюйт-камеры — вспышка ослабила подачу снарядов.`,'mate',reporterNames.flag,ship.side==='player'?'own':'enemy');}
         }
         if(ship.flooding>0){
           if(Math.random()<.22+ship.flooding*.08){ship.hp-=1;recordHpDelta(ship,-1,'затопление');report(`${ship.name}: вода прибывает в трюмах, корпус −1.`,'eng',reporterNames.engine,ship.side==='player'?'own':'enemy');}
@@ -2791,7 +2819,8 @@
     const apZones=target.objective?['машинное отделение','руль','борт ниже ватерлинии','надстройки','борт выше ватерлинии','дымовая труба']:ddTarget?['кочегарка','руль','борт ниже ватерлинии','носовое орудие','погреб боезапаса','борт выше ватерлинии']:['носовая башня','кормовая башня','машинное отделение','руль','погреб боезапаса','борт ниже ватерлинии'];
     const heZones=target.objective?['надстройки','руль','дымовая труба','машинное отделение','борт выше ватерлинии','борт ниже ватерлинии']:ddTarget?['носовое орудие','кормовое орудие','дымовая труба','руль','надстройки','кочегарка','борт выше ватерлинии']:['носовая башня','кормовая башня','дымовая труба','руль','надстройки','дальномер','мостик','борт выше ватерлинии'];
     const torpedoZones=target.objective?['борт ниже ватерлинии','машинное отделение','руль','борт выше ватерлинии']:ddTarget?['борт ниже ватерлинии','кочегарка','руль','погреб боезапаса']:['борт ниже ватерлинии','машинное отделение','руль','погреб боезапаса'];
-    const zoneList=torpedo?torpedoZones:ammo==='ap'?apZones:heZones;
+    const lightArmorHit=!torpedo&&lightGunVsArmor(ship, target);
+    const zoneList=lightArmorHit?(D.lightGunnery.superstructureZones||['надстройки','дымовая труба','дальномер','мостик','борт выше ватерлинии']):(torpedo?torpedoZones:ammo==='ap'?apZones:heZones);
     const zone=zoneList[Math.floor(Math.random()*zoneList.length)];
     const penetrates=ammo==='ap'&&(target.armor===0||Math.random()<(km<=4?.8:km<=7?.6:.35));
     let damage;
@@ -2861,6 +2890,11 @@
       damage=Math.max(damage,target.hp);
       focusNote+=pointBlank?' транспорт расстрелян в упор':' транспорт выведен прямым попаданием';
     }
+    if(lightArmorHit){
+      const LG=D.lightGunnery;
+      const heavy=(target.armor||0)>=2;
+      damage=heavy?Math.round(damage*(LG.vsHeavyArmorHullMult??0)):Math.min(Math.round(damage*(LG.vsArmorHullMult??1)), LG.vsArmorHullCap??1);
+    }
     target.hp-=damage;
     recordHpDelta(target, -damage, `${torpedo?'торпеда':(D.shellTypes[ammo]?.short||'арт.')} с «${hullName(ship)}» · ${zone}`, {ammo:torpedo?'torpedo':ammo, shooterSide:ship.side, zone});
     target.flashUntil=Date.now()+D.animation.hitMs;const impact={type:'hit',shrapnel:!torpedo&&ammo==='he',shipId:target.id,x:target.x,y:target.y,expires:Date.now()+D.animation.hitMs};state.effects.push(impact);animateEffects();renderShipPanels();
@@ -2915,7 +2949,7 @@
     }
     if(zone==='дымовая труба'&&!target.battery&&target.zoneHits[zone]>=2){target.speedKnots=Math.max(speedFloor(target),target.speedKnots-2);target.speed=cellsForKnots(target.speedKnots);extra+=' тяга падает, ход снижен';}
     if(zone==='руль'){target.steeringLost=Math.max(target.steeringLost,2);extra+=' перебиты штуртросы — курс рыскает, но машины ещё дают ход';}
-    if(zone==='погреб боезапаса'){target.magazinePenalty=Math.max(target.magazinePenalty,3);extra+=' повреждена подача в крюйт-камеру, скорострельность и залп ослаблены';const burst=D.survivability.magazineBurstChance??0.03;if(ammo==='he'&&Math.random()<burst){target.hp-=Math.ceil(target.maxHp*.45);extra+=' вспышка в погребе — детонация';}}
+    if(zone==='погреб боезапаса'&&!lightArmorHit){target.magazinePenalty=Math.max(target.magazinePenalty,3);extra+=' повреждена подача в крюйт-камеру, скорострельность и залп ослаблены';const burst=D.survivability.magazineBurstChance??0.03;if(ammo==='he'&&Math.random()<burst){target.hp-=Math.ceil(target.maxHp*.45);extra+=' вспышка в погребе — детонация';}}
     if(zone==='борт ниже ватерлинии'){
       if(!lightVsArmor)target.hp-=1;
       const heavyHole=ship.battery&&ammo==='ap'&&penetrates;
@@ -2939,7 +2973,25 @@
     const fireBase=lightVsArmor?.25:(ddTarget?.4:.55);
     const fireChance=Math.min(0.9,fireBase*(fireMode.fireChanceMult||1)*(ammo==='he'&&fireModeKey==='rapid'?1.15:1));
     const startedFire=ammo==='he'&&!torpedo&&Math.random()<fireChance;
-    if(startedFire){target.fireTurns=Math.max(target.fireTurns,Math.random()<(fireModeKey==='rapid'?.7:.55)?2:1);extra+=lightVsArmor?' лёгкий пожар на надстройках':'; пожар грозит погребам и сбивает прицел комендоров';const noted=(state.hitNotes||[]).filter(n=>n.id===target.id).pop();if(noted)noted.fire=true;}
+    if(startedFire){target.fireTurns=Math.max(target.fireTurns,Math.random()<(fireModeKey==='rapid'?.7:.55)?2:1);target.superstructureFire=!!lightArmorHit;extra+=lightVsArmor?' лёгкий пожар на надстройках':'; пожар грозит погребам и сбивает прицел комендоров';const noted=(state.hitNotes||[]).filter(n=>n.id===target.id).pop();if(noted)noted.fire=true;}
+    if(lightArmorHit){
+      const LG=D.lightGunnery;
+      const heavyBelt=(target.armor||0)>=2;
+      if(Math.random()<(LG.superstructureFireChance??0)){
+        target.fireTurns=Math.max(target.fireTurns||0,2);
+        target.superstructureFire=true;
+        extra+=' пожар в надстройках';
+        report('Пожар в надстройках! Расчёты открытых постов укрыты, огонь временно подавлен.','guns',speaker,bucket);
+      }
+      if(Math.random()<(LG.rangefinderKillChance??0)){
+        target.rangefinderTurns=Math.max(target.rangefinderTurns||0,2);
+        if(target.rangingScore)target.rangingScore={};
+        extra+=' дальномерный пост разбит';
+        report('Дальномерный пост разбит — пристрелка сбита, первые залпы хуже.','guns',speaker,bucket);
+      }
+      if(Math.random()<(LG.suppressionChance??0))target.magazinePenalty=Math.max(target.magazinePenalty||0,1);
+      if(heavyBelt&&damage<=0)report('Снаряды миноносца рвутся по борту — осколки на палубе, пояс не пробит.','guns',speaker,bucket);
+    }
     if(lightVsArmor)extra+=' · средний калибр слабо берёт броневой пояс';
     const ammoLabel=torpedo?'торпеда':(D.shellTypes[ammo]?.reportName||'артиллерийский снаряд');
     let speech;
@@ -3307,7 +3359,23 @@
         return moveToward(ship,{x:Math.min(boardSize-2,ship.x+1),y:Math.max(1,Math.min(boardSize-2,ship.y+side*2))});
       }
       // Конвой уничтожен: охранение больше не связано строем и атакует отряд.
-      if(!transport){if(ship.vesselClass==='destroyer'&&player.vesselClass==='cruiser')return moveToward(ship,{x:boardSize-1,y:ship.y});return moveToward(ship,player);}
+      if(!transport){
+        if(ship.vesselClass==='destroyer'){
+          const DD=D.ddDoctrine;
+          const cruiser=fighting('player').filter(p=>p.vesselClass==='cruiser').sort((a,b)=>distance(ship,a)-distance(ship,b))[0];
+          if(ship.torpedoes>0&&player){
+            if(!ship.huntReported){ship.huntReported=true;report('Охранение больше не связано конвоем — эсминцы идут в торпедную атаку на отряд.','mate',reporterNames.lookout,'enemy');}
+            return moveToward(ship,player);
+          }
+          if(cruiser&&distance(ship,cruiser)<cellsForKm(DD.standoffFromCruisersKm)){
+            const escape={x:Math.min(boardSize-1,Math.max(0,Math.round(ship.x+(ship.x-cruiser.x)*1.4))),y:Math.min(boardSize-1,Math.max(0,Math.round(ship.y+(ship.y-cruiser.y)*1.4)))};
+            return moveToward(ship,escape);
+          }
+          if(player.vesselClass==='destroyer')return moveToward(ship,player);
+          return moveToward(ship,{x:boardSize-1,y:ship.y});
+        }
+        return moveToward(ship,player);
+      }
       const playerD=distance(ship,player);
       // Эсминец держится у конвоя и не лезет под крейсерский огонь без нужды в торпедной атаке.
       if(ship.vesselClass==='destroyer'&&transport){
@@ -3319,7 +3387,7 @@
         const threatened=distance(player,transport)<=cellsForKm(3);
         const cruiser=fighting('player').filter(p=>p.vesselClass==='cruiser').sort((a,b)=>distance(ship,a)-distance(ship,b))[0];
         const cruiserD=cruiser?distance(ship,cruiser):Infinity;
-        const dangerClose=cruiser&&cruiserD<=cellsForKm(5);
+        const dangerClose=cruiser&&cruiserD<=cellsForKm(D.ddDoctrine.standoffFromCruisersKm);
         const insideCruiserRange=cruiser&&cruiserD<=cruiser.range;
         if((dangerClose||insideCruiserRange)&&!(threatened&&ship.torpedoes>0)){
           const escape={x:Math.min(boardSize-1,Math.max(0,Math.round(ship.x+(ship.x-cruiser.x)*1.4))),y:Math.min(boardSize-1,Math.max(0,Math.round(ship.y+(ship.y-cruiser.y)*1.4)))};
@@ -3469,13 +3537,18 @@
         if(enemy.battery&&enemy.suppressedThisTurn){if(salvo===0)report(`${enemy.name}: батарея подавлена, орудия молчат в этом ходу.`,'guns',reporterNames.lookout,'own');continue;}
         if(enemy.battery&&salvo>=(D.combat.batterySalvosPerTurn??1))continue;
         const transport=nearestTransport(enemy);
-        const convoyGone=!alive('enemy').some(s=>s.objective);
+        const DD=D.ddDoctrine;
+        const dd=enemy.vesselClass==='destroyer';
+        const convoyDead=!alive('enemy').some(s=>s.objective);
         const convoyThreatened=!!transport&&alive('player').some(p=>distance(p,transport)<=10);
-        // Конвой жив — эсминец держит охранение и торпеды только при угрозе транспортам.
-        // Конвой уничтожен или ушёл — свободная охота: орудия и торпеды по ближайшему.
-        const hunt=enemy.vesselClass==='destroyer'&&convoyGone;
-        if(enemy.torpedoes>0&&(convoyThreatened||hunt)&&distance(enemy,target)<=enemy.torpedo.range&&salvo===0)sliceFlights.push(shoot(enemy,target,'torpedo','he',firingDelay(enemy)));
-        const openFire=enemy.vesselClass!=='destroyer'||convoyThreatened||hunt||target.vesselClass==='destroyer';
+        const inSelfDefense=distance(enemy,target)<=cellsForKm(DD.selfDefenseKm);
+        const torpedoIntent=enemy.torpedoes>0&&(convoyThreatened||convoyDead||distance(enemy,target)<=cellsForKm(DD.torpedoCommitKm));
+        if(torpedoIntent&&distance(enemy,target)<=enemy.torpedo.range&&salvo===0)sliceFlights.push(shoot(enemy,target,'torpedo','he',firingDelay(enemy)));
+        const openFire=!dd
+          ||target.vesselClass==='destroyer'
+          ||target.objective
+          ||(convoyThreatened&&distance(enemy,target)<=cellsForKm(DD.gunDuelMaxKm))
+          ||inSelfDefense;
         // Лёгкий QF миноносцев: практическая точность ~4–4.5 км (12-pdr/6-pdr, 75+47 мм).
         const ddReach=cellsForKm(D.combat.ddEffectiveGunKm||4.5);
         const gunReach=enemy.vesselClass==='destroyer'?Math.min(enemy.range,ddReach):enemy.range;
@@ -3827,5 +3900,5 @@
   });
   resize();reset();
   // Точка доступа для автотестов: активируется только при установленном до загрузки флаге window.__CRUISERS_DEBUG__.
-  if(window.__CRUISERS_DEBUG__)window.__CRUISERS_DEBUG__={state,resolveOrders,select,order,beginBattle,reset,ships:()=>state.ships,loadLastBattleJournal,persistBattleJournal,analyzeBattleAnomalies,formatBattleJournalHtml,checkVictory,confirmEndMission,orderSquadronWithdraw,allLivingExtracted,allHealthyExtracted,operationalPlayerShips,shipIsExtracted,flagshipExtractedWithStragglers};
+  if(window.__CRUISERS_DEBUG__)window.__CRUISERS_DEBUG__={state,resolveOrders,select,order,beginBattle,reset,ships:()=>state.ships,loadLastBattleJournal,persistBattleJournal,analyzeBattleAnomalies,formatBattleJournalHtml,checkVictory,confirmEndMission,orderSquadronWithdraw,allLivingExtracted,allHealthyExtracted,operationalPlayerShips,shipIsExtracted,flagshipExtractedWithStragglers,lightGunVsArmor,applyGunDamageForTest};
 })();
