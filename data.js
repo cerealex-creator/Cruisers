@@ -64,6 +64,17 @@ window.GAME_DATA = {
   movement: { headingMode: true, turnCost: { warship: 1, transport: 2 }, waypointReach: 1, separationCells: 2 },
   // Интервалы строя и радиус связи при самостоятельном движении.
   formation: { spacingCells: 2, signalRangeCells: 16 },
+  course: {
+    previewHorizonTurns: 6,
+    onRouteEndDefault: 'circulate',
+    loiter: { radiusCells: 2, turnEverySteps: 2 }
+  },
+  avoidance: {
+    friendlySeparationCells: 1,
+    preferStarboard: true,
+    passAstern: true,
+    reportEvade: true
+  },
   // Секторы обстрела: огонь на нос или корму лишается успешных граней; торпеды требуют сектора по носу.
   arcs: { endOnPenaltyFaces: 1, torpedoRumbes: 1 },
   // Аварийный ремонт: эффект партии одинаков; под огнём прирост съедают новые попадания.

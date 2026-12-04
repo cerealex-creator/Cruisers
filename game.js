@@ -30,8 +30,8 @@
     });
     if(mosaicKit?.mask){ runtimeLandMask=mosaicKit.mask; snapUnitsToTerrain(); }
     state.orders = {};
-    state.ships.filter(s => s.side === 'player').forEach(s => state.orders[s.id] = { route: [], next: 0, speed: 'cruise', range: state.doctrine==='preserve'||state.doctrine==='flank'?'far':'normal', weapon: 'guns', shell: state.doctrine==='screen'?'ap':'he', fireMode:'salvo', targetMode:'doctrine', targetId:null, damageControl:'manual', duty:'formation' });
-    Object.assign(state, { selected: null, turn: 1, sunk: 0, done: false, resolving: false, started:false, reportHistory: [], reportTurn: 1, turnReports: emptyReportGroups(), effects: [], repairs: {}, logbook: [], hitNotes: [], sightings: {silhouettes:[], names:[]} });
+    state.ships.filter(s => s.side === 'player').forEach(s => state.orders[s.id] = { route: [], next: 0, speed: 'cruise', range: state.doctrine==='preserve'||state.doctrine==='flank'?'far':'normal', weapon: 'guns', shell: state.doctrine==='screen'?'ap':'he', fireMode:'salvo', targetMode:'doctrine', targetId:null, damageControl:'manual', duty:'formation', onRouteEnd:D.course?.onRouteEndDefault||'circulate' });
+    Object.assign(state, { selected: null, turn: 1, sunk: 0, done: false, resolving: false, started:false, reportHistory: [], reportTurn: 1, turnReports: emptyReportGroups(), effects: [], repairs: {}, logbook: [], hitNotes: [], sightings: {silhouettes:[], names:[]}, preview:null, previewOn:state.previewOn!==false });
     $('resultModal').classList.add('hidden'); $('councilModal').classList.remove('hidden');
     document.querySelectorAll('input[name="doctrine"]').forEach(input => { input.checked = input.value === 'flank'; });
     document.querySelectorAll('input[name="ddMission"]').forEach(input => { input.checked = input.value === 'scout'; });
@@ -101,13 +101,7 @@
     return D.coast.some(c => x >= c.x*D.gridScale && x < (c.x+c.w)*D.gridScale && y >= c.y*D.gridScale && y < (c.y+c.h)*D.gridScale);
   };
   function separationBlocked(x,y,ship){
-    const sep=D.movement.separationCells||2;
-    if(ship.objective||ship.battery||ship.surrendered)return false;
-    return state.ships.some(s=>{
-      if(s===ship||!s.alive||s.objective||isStructure(s)||s.surrendered||s.captured)return false;
-      if(s.side===ship.side)return false;
-      return Math.max(Math.abs(s.x-x),Math.abs(s.y-y))<sep;
-    });
+    return !!separationOffender(snapshotWorld(), x, y, ship);
   }
   const canMoveTo = (x,y,ship) => {
     if(!(x>=0&&y>=0&&x<boardSize&&y<boardSize)||isLand(x,y))return false;
@@ -130,31 +124,165 @@
   }
   function rumberDiff(a,b){const d=Math.abs((a||0)-(b||0))%8;return Math.min(d,8-d);}
   function turnCostFor(ship){return ship.objective?D.movement.turnCost.transport:D.movement.turnCost.warship;}
-  function headingStep(ship,point,options={}){
-    const turnCost=turnCostFor(ship);
-    if(ship.steeringLost>0){
-      if(ship.turnCooldown>0)ship.turnCooldown--;
-      else{ship.heading=(ship.heading+(Math.random()<.5?1:7))%8;ship.turnCooldown=1;}
-    } else {
-      const desired=headingToward(ship,point);
-      if(ship.turnCooldown>0)ship.turnCooldown--;
-      else if(desired!==(ship.heading||0)){
-        const raw=(desired-(ship.heading||0)+8)%8;
+  function snapshotWorld(){
+    return {ships:state.ships.filter(s=>s.alive).map(s=>({id:s.id,x:s.x,y:s.y,heading:s.heading||0,side:s.side,objective:!!s.objective,battery:!!s.battery,warehouse:!!s.warehouse,post:!!s.post,lighthouse:!!s.lighthouse,surrendered:!!s.surrendered,captured:!!s.captured,vesselClass:s.vesselClass}))};
+  }
+  function syncGhost(world, ghost){
+    const row=world.ships.find(s=>s.id===ghost.id);
+    if(row){row.x=ghost.x;row.y=ghost.y;row.heading=ghost.heading||0;}
+  }
+  function separationOffender(world, x, y, ship){
+    if(!ship||ship.objective||ship.battery||ship.surrendered)return null;
+    const enemySep=D.movement.separationCells||2;
+    const friendSep=D.avoidance?.friendlySeparationCells??1;
+    for(const s of world.ships){
+      if(s.id===ship.id||s.objective||s.battery||s.warehouse||s.post||s.lighthouse||s.surrendered||s.captured)continue;
+      if(ship.id===state.flagshipId&&s.side==='player'&&state.formation!=='loose'&&state.orders[s.id]?.duty!=='individual')continue;
+      const sep=s.side===ship.side?friendSep:enemySep;
+      if(sep>0&&Math.max(Math.abs(s.x-x),Math.abs(s.y-y))<sep)return s;
+    }
+    return null;
+  }
+  function evadeDeltas(ghost, other){
+    const base=D.avoidance?.preferStarboard===false?[-1,1,-2,2]:[1,-1,2,-2];
+    if(!other||D.avoidance?.passAstern===false)return base;
+    const [fx,fy]=RUMBES[other.heading||0];
+    return base.map(delta=>{
+      const h=(ghost.heading+delta+8)%8,[dx,dy]=RUMBES[h];
+      const astern=-((ghost.x+dx-other.x)*fx+(ghost.y+dy-other.y)*fy);
+      const star=delta>0?0.05:0;
+      return {delta, score:astern+star};
+    }).sort((a,b)=>b.score-a.score).map(s=>s.delta);
+  }
+  function headingStepOn(world, ghost, point, opts={}){
+    const turnCost=turnCostFor(ghost);
+    if((ghost.steeringLost||0)>0){
+      if(ghost.turnCooldown>0)ghost.turnCooldown--;
+      else{ghost.heading=((ghost.heading||0)+(opts.dryRun?1:(Math.random()<.5?1:7))+8)%8;ghost.turnCooldown=1;}
+    }else if(point){
+      const desired=headingToward(ghost, point);
+      if(ghost.turnCooldown>0)ghost.turnCooldown--;
+      else if(desired!==(ghost.heading||0)){
+        const raw=(desired-(ghost.heading||0)+8)%8;
         const step=raw<=4?1:-1;
-        ship.heading=((ship.heading||0)+step+8)%8;
-        ship.turnCooldown=Math.max(0,turnCost-1);
+        ghost.heading=((ghost.heading||0)+step+8)%8;
+        ghost.turnCooldown=Math.max(0,turnCost-1);
       }
     }
-    const [dx,dy]=RUMBES[ship.heading||0];
-    if(canMoveTo(ship.x+dx,ship.y+dy,ship)){ship.x+=dx;ship.y+=dy;return true;}
-    // Обход препятствия: короткий доворот в сторону свободной воды.
-    if(options.evade!==false)for(const delta of [1,-1,2,-2]){
-      const heading=(ship.heading+delta+8)%8,[ex,ey]=RUMBES[heading];
-      if(canMoveTo(ship.x+ex,ship.y+ey,ship)){ship.heading=heading;ship.turnCooldown=Math.max(ship.turnCooldown,1);ship.x+=ex;ship.y+=ey;return true;}
+    const probe=(heading)=>{
+      const [dx,dy]=RUMBES[heading||0];
+      const nx=ghost.x+dx, ny=ghost.y+dy;
+      if(!(nx>=0&&ny>=0&&nx<boardSize&&ny<boardSize)||isLand(nx,ny))return {ok:false,blocked:true,land:true};
+      const occ=world.ships.find(s=>s.id!==ghost.id&&s.x===nx&&s.y===ny);
+      if(occ)return {ok:false,blocked:true,otherId:occ.id,other:occ};
+      const sep=separationOffender(world, nx, ny, ghost);
+      if(sep)return {ok:false,blocked:true,otherId:sep.id,other:sep};
+      return {ok:true,nx,ny};
+    };
+    const forward=probe(ghost.heading||0);
+    if(forward.ok){ghost.x=forward.nx;ghost.y=forward.ny;syncGhost(world,ghost);return {moved:true,evaded:false,otherId:null,blocked:false};}
+    if(opts.evade!==false){
+      for(const delta of evadeDeltas(ghost, forward.other)){
+        const heading=(ghost.heading+delta+8)%8;
+        const alt=probe(heading);
+        if(!alt.ok)continue;
+        ghost.heading=heading;ghost.turnCooldown=Math.max(ghost.turnCooldown||0,1);ghost.x=alt.nx;ghost.y=alt.ny;syncGhost(world,ghost);
+        return {moved:true,evaded:true,otherId:forward.otherId||null,blocked:false};
+      }
     }
-    return false;
+    return {moved:false,evaded:false,otherId:forward.otherId||null,blocked:true};
+  }
+  function headingStep(ship,point,options={}){
+    const world=snapshotWorld();
+    const result=headingStepOn(world, ship, point, options);
+    if(result.evaded&&D.avoidance?.reportEvade&&!options.dryRun&&ship.evadeReported!==state.turn){
+      ship.evadeReported=state.turn;
+      report(`${ship.name}: расхожусь кормой, уклоняюсь вправо.`,'nav',reporterNames.navigator,ship.side==='player'?'own':'enemy');
+    }
+    return result.moved;
   }
   const moveToward=(ship,point)=>D.movement.headingMode?headingStep(ship,point):stepToward(ship,point);
+  function stepsForTurn(ship, o){
+    if(ship.side!=='player')return Math.max(1, Math.round(ship.speed||0));
+    if(isFormationFollower(ship)){
+      const leader=flagship(), leaderOrder=leader&&order(leader.id);
+      const factor=leaderOrder?.speed==='slow'?.5:leaderOrder?.speed==='fast'?1.5:1;
+      const leadPace=(leader?.speed||ship.speed)*factor;
+      return Math.max(0, Math.round(ship.vesselClass==='destroyer'
+        ? Math.min(ship.speed, Math.max(leadPace, ship.speed*(factor>=1?1:factor)))
+        : Math.min(ship.speed, leadPace)));
+    }
+    const factor=o?.speed==='slow'?.5:o?.speed==='fast'?1.5:1;
+    return Math.max(0, Math.round((ship.speed||0)*factor));
+  }
+  function onRouteEndMode(o){return o?.onRouteEnd||D.course?.onRouteEndDefault||'circulate';}
+  function routeIsExhausted(o){return !!(o?.route?.length&&(o.next||0)>=o.route.length);}
+  function holdPoint(ghost){const [dx,dy]=RUMBES[ghost.heading||0];return {x:ghost.x+dx*8,y:ghost.y+dy*8};}
+  function circulateAim(ghost){const [dx,dy]=RUMBES[ghost.heading||0];return {x:ghost.x+dx*4,y:ghost.y+dy*4};}
+  function steerLoiter(ghost, last){
+    const radius=D.course?.loiter?.radiusCells??2;
+    const every=D.course?.loiter?.turnEverySteps??2;
+    if(Math.hypot(ghost.x-last.x, ghost.y-last.y)>radius+0.5)return {x:last.x,y:last.y};
+    ghost.loiterSteps=(ghost.loiterSteps||0)+1;
+    if(ghost.loiterSteps%every===0){
+      const dir=ghost.loiterDir||1;
+      const next=((ghost.heading||0)+dir+8)%8;
+      const [dx,dy]=RUMBES[next];
+      const nx=ghost.x+dx, ny=ghost.y+dy;
+      if(nx<0||ny<0||nx>=boardSize||ny>=boardSize||isLand(nx,ny))ghost.loiterDir=-dir;
+      ghost.heading=((ghost.heading||0)+(ghost.loiterDir||1)+8)%8;
+      ghost.turnCooldown=Math.max(ghost.turnCooldown||0,1);
+    }
+    return circulateAim(ghost);
+  }
+  function reachedWaypointGeom(ghost, target, prev){
+    if(!target)return {hit:false,d:Infinity};
+    const reach=D.movement.headingMode?D.movement.waypointReach:0;
+    const d=Math.max(Math.abs(ghost.x-target.x),Math.abs(ghost.y-target.y));
+    if(d<=reach)return {hit:true,d};
+    if(prev!=null&&d>prev&&prev<=reach+1&&d<=reach+2)return {hit:true,d};
+    return {hit:false,d};
+  }
+  function projectCourse(ship, o, horizon=D.course?.previewHorizonTurns??6){
+    const world=snapshotWorld();
+    const ghost={id:ship.id,x:ship.x,y:ship.y,heading:ship.heading||0,turnCooldown:ship.turnCooldown||0,steeringLost:ship.steeringLost||0,objective:!!ship.objective,vesselClass:ship.vesselClass,side:ship.side,loiterSteps:ship.loiterSteps||0,loiterDir:ship.loiterDir||1};
+    syncGhost(world, ghost);
+    const route=(o?.route||[]).slice(o?.next||0);
+    const mode=onRouteEndMode(o);
+    const frames=[]; const eta=[]; let wp=0, prev=null, approx=false;
+    for(let t=1;t<=horizon;t++){
+      const steps=stepsForTurn(ship, o);
+      for(let i=0;i<steps;i++){
+        if(wp>=route.length&&mode==='station')break;
+        let point=route[wp];
+        if(!point){
+          const last=route.length?route[route.length-1]:(o.route||[])[ (o.route||[]).length-1 ]||{x:ghost.x,y:ghost.y};
+          if(mode==='circulate')point=steerLoiter(ghost, last);
+          else if(mode==='hold')point=holdPoint(ghost);
+          else if(mode==='withdraw')point=extractionPointFor(ghost);
+          else break;
+        }
+        const result=headingStepOn(world, ghost, point, {evade:true, dryRun:true});
+        if(result.evaded){approx=true;frames.push({turn:t,kind:'evade',x:ghost.x,y:ghost.y,other:result.otherId});}
+        if(result.blocked)frames.push({turn:t,kind:'blocked',x:ghost.x,y:ghost.y});
+        if(route[wp]){
+          const got=reachedWaypointGeom(ghost, route[wp], prev);
+          prev=got.d;
+          if(got.hit){eta[wp]={turn:t,approx};wp++;prev=null;approx=false;if(wp>=route.length)break;}
+        }
+      }
+      frames.push({turn:t,kind:'pos',x:ghost.x,y:ghost.y,heading:ghost.heading});
+      if(wp>=route.length&&mode==='station')break;
+    }
+    return {frames, eta, exhaustedTurn:route.length&&wp>=route.length?(eta[route.length-1]?.turn??null):null};
+  }
+  function refreshPreview(){
+    if(state.previewOn===false||!state.selected||state.resolving){state.preview=null;return;}
+    const ship=state.ships.find(s=>s.id===state.selected&&s.alive&&s.side==='player');
+    const o=ship&&order(ship.id);
+    if(!ship||!o||isFormationFollower(ship)){state.preview=null;return;}
+    state.preview=projectCourse(ship, o);
+  }
   function visualPosition(ship,now=performance.now()){
     const m=ship.visualMotion;if(!m)return {x:ship.x,y:ship.y};
     const p=Math.max(0,Math.min(1,(now-m.started)/m.duration)),ease=p*p*(3-2*p);
@@ -1853,6 +1981,12 @@
       ? `Подкрепление «${upcoming.name||'крейсер'}» через ${(upcoming.turn??upcoming)-state.turn} ходов`
       : (state.turn < (D.reinforcementTurn||4) ? `Подкрепление через ${(D.reinforcementTurn||4)-state.turn} ходов` : 'Тяжёлые крейсера уже в районе');
     if ($('convoyEta')) $('convoyEta').textContent = convoyEtaText();
+    if($('routeEndOrder')){
+      $('routeEndOrder').disabled=!mayCommand||!!followsFormation||state.done||state.resolving;
+      if(selected)$('routeEndOrder').value=onRouteEndMode(order(selected.id));
+    }
+    if($('previewToggle'))$('previewToggle').checked=state.previewOn!==false;
+    refreshPreview();
     if(state.started&&!state.resolving&&$('tacticalAdvice')&&!$('tacticalAdvice').textContent)issueTacticalAdvice();
     renderShipPanels();
   }
@@ -2193,7 +2327,13 @@
       ctx.fillStyle = '#53d8bd'; ctx.beginPath(); ctx.arc(x, y, Math.max(6, cell * .24), 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#0d2025'; ctx.font = `bold ${Math.max(9, cell * .5)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(String(i + 1), x, y); ctx.textBaseline = 'alphabetic';
+      const eta=state.preview?.eta?.[i-(o.next||0)];
+      if(eta){
+        ctx.fillStyle='#e7c27a'; ctx.font=`${Math.max(8,cell*.28)}px 'DM Mono',monospace`; ctx.textAlign='left';
+        ctx.fillText(`${eta.approx?'≈':''}${eta.turn} ход.`, x+cell*.28, y-cell*.2);
+      }
     });
+    drawCoursePreview(selected, o);
     // Маркер сосредоточения огня.
     const focusId=o.targetMode==='specific'?o.targetId:state.commandedTargetId;
     const focus=focusId&&state.ships.find(s=>s.id===focusId&&s.alive&&s.contactLevel>=2);
@@ -2207,6 +2347,39 @@
       ctx.fillStyle='rgba(16,24,32,.85)'; ctx.fillRect(fx-cell*.55,fy-cell*1.05,cell*1.1,cell*.34);
       ctx.fillStyle='#f0c45a'; ctx.font=`bold ${Math.max(8,cell*.28)}px 'DM Mono',monospace`; ctx.textAlign='center';
       ctx.fillText(voters>1?`ОГОНЬ ×${voters}`:'ЦЕЛЬ ОГНЯ',fx,fy-cell*.82);
+    }
+  }
+  function drawCoursePreview(ship, o){
+    const preview=state.previewOn===false?null:state.preview;
+    if(!preview?.frames?.length)return;
+    const pos=preview.frames.filter(f=>f.kind==='pos');
+    if(pos.length){
+      ctx.setLineDash([2,5]); ctx.strokeStyle='rgba(180,210,220,.85)'; ctx.lineWidth=1.5; ctx.beginPath();
+      ctx.moveTo((ship.x+.5)*cell,(ship.y+.5)*cell);
+      for(const f of pos)ctx.lineTo((f.x+.5)*cell,(f.y+.5)*cell);
+      ctx.stroke(); ctx.setLineDash([]);
+      const end=pos[0];
+      ctx.strokeStyle='rgba(210,230,235,.9)'; ctx.strokeRect((end.x+.15)*cell,(end.y+.15)*cell,cell*.7,cell*.7);
+      ctx.fillStyle='#d5e6ea'; ctx.font=`${Math.max(8,cell*.26)}px 'DM Mono',monospace`; ctx.textAlign='left';
+      ctx.fillText(`конец хода ${state.turn+1}`, (end.x+.5)*cell+6, (end.y+.2)*cell);
+      pos.slice(1).forEach(f=>{
+        ctx.fillStyle='rgba(180,210,220,.9)'; ctx.beginPath(); ctx.arc((f.x+.5)*cell,(f.y+.5)*cell,Math.max(4,cell*.16),0,Math.PI*2); ctx.fill();
+        ctx.fillStyle='#102027'; ctx.font=`bold ${Math.max(8,cell*.28)}px sans-serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.fillText(String(f.turn), (f.x+.5)*cell, (f.y+.5)*cell);
+      });
+      ctx.textBaseline='alphabetic';
+    }
+    for(const f of preview.frames){
+      if(f.kind!=='evade'&&f.kind!=='blocked')continue;
+      ctx.fillStyle=f.kind==='blocked'?'#e07070':'#e3b96f';
+      ctx.beginPath(); ctx.arc((f.x+.5)*cell,(f.y+.15)*cell,Math.max(3,cell*.12),0,Math.PI*2); ctx.fill();
+    }
+    if(preview.exhaustedTurn&&o.route?.length){
+      const last=o.route[o.route.length-1];
+      const label=`курс исчерпан: ход ${preview.exhaustedTurn} → ${onRouteEndMode(o)==='circulate'?'циркуляция':onRouteEndMode(o)}`;
+      ctx.fillStyle='rgba(16,24,32,.88)'; ctx.fillRect((last.x+.5)*cell-cell*1.6,(last.y+1.05)*cell,cell*3.3,cell*.4);
+      ctx.fillStyle='#e7c27a'; ctx.font=`${Math.max(8,cell*.26)}px 'DM Mono',monospace`; ctx.textAlign='center';
+      ctx.fillText(label,(last.x+.5)*cell,(last.y+1.32)*cell);
     }
   }
   function drawHoverRuler() {
@@ -3263,6 +3436,18 @@
         }
         if(D.movement.headingMode){
           let waypoint=o.route[o.next||0];
+          if(!isFormationFollower(ship)&&routeIsExhausted(o)&&o.exhaustedOnTurn!==state.turn){
+            const mode=onRouteEndMode(o);
+            if(ship.routeEndReported!==state.turn){
+              ship.routeEndReported=state.turn;
+              const text={circulate:'Курс исчерпан — держу циркуляцию у точки, ход не теряю.',hold:'Курс исчерпан — держу последний румб.',station:'Курс исчерпан — ложусь в дрейф у последней точки.',withdraw:'Курс исчерпан — ухожу в зону отхода.'}[mode]||'Курс исчерпан.';
+              report(`${ship.name}: ${text}`,'nav',reporterNames.navigator,'own');
+            }
+            if(mode==='withdraw'&&!o.escapeFromEnd){plotEscapeRoute(ship);o.escapeFromEnd=true;waypoint=o.route[o.next||0];}
+            else if(mode==='station')return false;
+            else if(mode==='hold')return headingStep(ship, holdPoint(ship));
+            else if(mode==='circulate')return headingStep(ship, steerLoiter(ship, o.route[o.route.length-1]));
+          }
           const transports=alive('enemy').filter(t=>t.objective);
           // Автодобор цели только если игрок не задал курс.
           if(!waypoint){
@@ -3280,7 +3465,12 @@
           if(!target&&state.formation==='loose'&&!canReceiveOrders(ship)){const [dx,dy]=RUMBES[ship.heading||0];target={x:ship.x+dx*8,y:ship.y+dy*8};}
           if(!target)return false;
           if(!headingStep(ship,target))return false;
-          if(o.route[o.next||0])reachWaypoint(ship,o,o.route[o.next||0]);return true;
+          if(o.route[o.next||0]){
+            const before=o.next||0;
+            reachWaypoint(ship,o,o.route[o.next||0]);
+            if(before<o.route.length&&(o.next||0)>=o.route.length)o.exhaustedOnTurn=state.turn;
+          }
+          return true;
         }
         if(ship.steeringLost>0){ship.circleDir=ship.circleDir||1;const nx=ship.x,ny=ship.y+ship.circleDir;if(canMoveTo(nx,ny,ship)){ship.y=ny;ship.circleDir*=-1;return true;}ship.circleDir*=-1;}
         if(!o.route.length)return false;
@@ -3419,7 +3609,10 @@
     const movers=alive().sort((a,b)=>(a.id===state.flagshipId?-1:b.id===state.flagshipId?1:0)).map(ship=>{
       ship.movedCellsThisTurn=0;ship.immobileThisTurn=false;ship.fireQueueMs=undefined;
       if(ship.battery){ship.suppressedThisTurn=ship.suppressedTurns>0;if(ship.suppressedTurns>0)ship.suppressedTurns--;}
-      ship.maneuvering=ship.side==='player'?order(ship.id).route.slice(order(ship.id).next||0).length>1:!ship.objective&&!ship.battery;
+      const movingOrder=ship.side==='player'?order(ship.id):null;
+      const endMode=movingOrder&&onRouteEndMode(movingOrder);
+      const loitering=!!(movingOrder&&routeIsExhausted(movingOrder)&&!isFormationFollower(ship)&&(endMode==='circulate'||endMode==='hold'));
+      ship.maneuvering=ship.side==='player'?(movingOrder.route.slice(movingOrder.next||0).length>1||loitering):!ship.objective&&!ship.battery;
       if(ship.grounded||ship.deadInWater){ship.immobileThisTurn=true;ship.speedKnots=0;ship.speed=0;return {ship,steps:0,travelled:0,move:()=>false};}
       // Поломка больше не сажает «намертво»: лишь краткое ограничение хода.
       if(ship.disabledTurns>0){ship.disabledTurns--;ship.speedKnots=Math.max(speedFloor(ship), Math.round(ship.speedKnots*0.7));ship.speed=cellsForKnots(ship.speedKnots);}
@@ -3855,6 +4048,8 @@
     if(waypoint>=0){route.splice(waypoint);order(selected.id).next=Math.min(order(selected.id).next,route.length);update();draw();return;}
     const last=route.at(-1)||selected;if(distance(last,{x,y})>0)route.push({x,y});update();draw();}
   $('speedOrder').addEventListener('change',e=>{if(state.selected){order(state.selected).speed=e.target.value;update();draw();}});
+  if($('routeEndOrder'))$('routeEndOrder').addEventListener('change',e=>{if(state.selected){order(state.selected).onRouteEnd=e.target.value;order(state.selected).escapeFromEnd=false;update();draw();}});
+  if($('previewToggle'))$('previewToggle').addEventListener('change',e=>{state.previewOn=!!e.target.checked;update();draw();});
   $('rangeOrder').addEventListener('change',e=>{if(state.selected){order(state.selected).range=e.target.value;update();draw();}});
   $('weaponOrder').addEventListener('change',e=>{if(state.selected){order(state.selected).weapon=e.target.value;update();draw();}});
   $('shellOrder').addEventListener('change',e=>{if(state.selected){order(state.selected).shell=e.target.value;update();draw();}});
@@ -3900,5 +4095,5 @@
   });
   resize();reset();
   // Точка доступа для автотестов: активируется только при установленном до загрузки флаге window.__CRUISERS_DEBUG__.
-  if(window.__CRUISERS_DEBUG__)window.__CRUISERS_DEBUG__={state,resolveOrders,select,order,beginBattle,reset,ships:()=>state.ships,loadLastBattleJournal,persistBattleJournal,analyzeBattleAnomalies,formatBattleJournalHtml,checkVictory,confirmEndMission,orderSquadronWithdraw,allLivingExtracted,allHealthyExtracted,operationalPlayerShips,shipIsExtracted,flagshipExtractedWithStragglers,lightGunVsArmor,applyGunDamageForTest};
+  if(window.__CRUISERS_DEBUG__)window.__CRUISERS_DEBUG__={state,resolveOrders,select,order,beginBattle,reset,ships:()=>state.ships,loadLastBattleJournal,persistBattleJournal,analyzeBattleAnomalies,formatBattleJournalHtml,checkVictory,confirmEndMission,orderSquadronWithdraw,allLivingExtracted,allHealthyExtracted,operationalPlayerShips,shipIsExtracted,flagshipExtractedWithStragglers,lightGunVsArmor,applyGunDamageForTest,projectCourse,headingStepOn};
 })();

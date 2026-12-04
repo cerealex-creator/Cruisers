@@ -329,8 +329,90 @@ async function lightGunSymmetryTest() {
   check(api.lightGunVsArmor(sokol, asama), 'правило не симметрично для «Сокола»');
 }
 
+function quietSquadron(state, api, keepId){
+  for(const s of state.ships.filter(s=>s.side==='player'&&s.id!==keepId)){
+    s.grounded=true; s.x=2; s.y=8;
+    const o=api.order(s.id); o.duty='individual'; o.route=[]; o.damageControl='manual';
+  }
+}
+async function projectionTruthTest(){
+  const {sandbox, elements}=buildSandbox();
+  const api=sandbox.__CRUISERS_DEBUG__, state=api.state;
+  elements.beginBattleBtn.listeners.click[0]();
+  const ship=state.ships.find(s=>s.id==='p1');
+  quietSquadron(state, api, 'p1');
+  ship.x=8; ship.y=28; ship.heading=0; ship.turnCooldown=0; ship.autoWithdraw=false; ship.grounded=false;
+  const o=api.order('p1');
+  o.duty='individual'; o.damageControl='manual'; o.speed='cruise'; o.onRouteEnd='hold';
+  o.route=[{x:20,y:28}]; o.next=0;
+  const forecast=api.projectCourse(ship, o, 1);
+  const end=forecast.frames.filter(f=>f.kind==='pos'&&f.turn===1).pop();
+  await api.resolveOrders();
+  check(end&&ship.x===end.x&&ship.y===end.y, `прогноз ${end&&end.x},${end&&end.y} не совпал с фактом ${ship.x},${ship.y}`);
+}
+async function loiterTest(){
+  const {sandbox, elements}=buildSandbox();
+  const api=sandbox.__CRUISERS_DEBUG__, state=api.state;
+  elements.beginBattleBtn.listeners.click[0]();
+  const ship=state.ships.find(s=>s.id==='p1');
+  quietSquadron(state, api, 'p1');
+  ship.x=10; ship.y=28; ship.heading=0; ship.autoWithdraw=false; ship.speedKnots=20; ship.speed=Math.round(20*1.852*5/60*2);
+  const o=api.order('p1');
+  o.duty='individual'; o.damageControl='manual'; o.speed='cruise'; o.onRouteEnd='circulate';
+  o.route=[{x:10,y:28}]; o.next=1;
+  for(let i=0;i<2;i++){
+    await api.resolveOrders();
+    check(ship.movedCellsThisTurn>0&&ship.speedKnots>0, `циркуляция остановила корабль на ходе ${i+1}`);
+  }
+}
+async function headOnTest(){
+  const {sandbox, elements}=buildSandbox();
+  const api=sandbox.__CRUISERS_DEBUG__, state=api.state;
+  elements.beginBattleBtn.listeners.click[0]();
+  const a=state.ships.find(s=>s.id==='p1'), b=state.ships.find(s=>s.id==='p2');
+  state.ships.find(s=>s.id==='p3').grounded=true;
+  a.x=10; a.y=26; a.heading=0; a.autoWithdraw=false; a.grounded=false;
+  b.x=16; b.y=26; b.heading=4; b.autoWithdraw=false; b.grounded=false;
+  const oa=api.order('p1'), ob=api.order('p2');
+  oa.duty='individual'; ob.duty='individual';
+  oa.damageControl='manual'; ob.damageControl='manual';
+  oa.speed='cruise'; ob.speed='cruise';
+  oa.route=[{x:18,y:26}]; oa.next=0;
+  ob.route=[{x:8,y:26}]; ob.next=0;
+  let same=false;
+  for(let i=0;i<3;i++){
+    await api.resolveOrders();
+    if(a.alive&&b.alive&&a.x===b.x&&a.y===b.y)same=true;
+  }
+  const log=`${elements.eventLog.innerHTML} ${elements.reports.innerHTML}`;
+  check(!same, 'встречные корабли встали в одну клетку');
+  check(a.alive&&b.alive, 'встречное расхождение потопило корабль');
+  check(/уклоняюсь|расхожусь/i.test(log), 'нет доклада об уклонении');
+}
+async function etaMonotonicTest(){
+  const {sandbox, elements}=buildSandbox();
+  const api=sandbox.__CRUISERS_DEBUG__, state=api.state;
+  elements.beginBattleBtn.listeners.click[0]();
+  const ship=state.ships.find(s=>s.id==='p1');
+  quietSquadron(state, api, 'p1');
+  ship.x=8; ship.y=28; ship.heading=0;
+  const blocker=state.ships.find(s=>s.id==='e1');
+  blocker.x=10; blocker.y=28; blocker.alive=true; blocker.heading=4;
+  const o=api.order('p1');
+  o.duty='individual'; o.route=[{x:12,y:28},{x:16,y:28},{x:20,y:28}]; o.next=0;
+  const forecast=api.projectCourse(ship, o, 6);
+  const turns=forecast.eta.filter(Boolean).map(e=>e.turn);
+  check(turns.every((t,i)=>i===0||t>=turns[i-1]), `ETA убывает: ${turns.join(',')}`);
+  const evaded=forecast.frames.some(f=>f.kind==='evade');
+  if(evaded)check(forecast.eta.some(e=>e&&e.approx), 'уклонение не помечено знаком ≈');
+}
+
 (async () => {
   await navigationTest();
+  await projectionTruthTest();
+  await loiterTest();
+  await headOnTest();
+  await etaMonotonicTest();
   await lightGunArmorTest();
   await lightGunVsDdTest();
   await ddStandoffTest();
