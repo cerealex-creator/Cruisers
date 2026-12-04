@@ -3,7 +3,7 @@
   const canvas = document.getElementById('battlefield');
   const ctx = canvas.getContext('2d');
   const $ = (id) => document.getElementById(id);
-  const state = { ships: [], orders: {}, selected: null, turn: 1, sunk: 0, done: false, resolving: false, reports: [], effects: [], effectFrameScheduled:false, doctrine: 'flank', destroyerMission: 'scout', formation:'column', flagshipId:'p1', commandDisruptedThrough:0, disruptedFlagshipId:null, started: false, pace: 1, skip: false, hover: null, marks: [], repairs: {}, commandedTargetId: null, flights: [], scoreLog: [], extractedIds: [], pendingScore: null, lastOutcome: null, lastTacticalAdvice:'', advicePlans:{}, acceptedPlans:{}, adviceSeq:0, liveReports:[], seenRailIds:{}, reportUid:0, battleLog:[], hpLedger:{}, postMissionWithdrawn:false, endOfferDeferred:false, endConfirmVisible:false, secondaryStay:false, flagshipEndOffered:false };
+  const state = { ships: [], orders: {}, selected: null, turn: 1, sunk: 0, done: false, resolving: false, reports: [], effects: [], effectFrameScheduled:false, doctrine: 'flank', destroyerMission: 'scout', formation:'column', flagshipId:'p1', commandDisruptedThrough:0, disruptedFlagshipId:null, started: false, pace: 1, skip: false, hover: null, marks: [], repairs: {}, commandedTargetId: null, flights: [], scoreLog: [], extractedIds: [], pendingScore: null, lastOutcome: null, lastTacticalAdvice:'', advicePlans:{}, acceptedPlans:{}, adviceSeq:0, liveReports:[], seenRailIds:{}, reportUid:0, battleLog:[], hpLedger:{}, postMissionWithdrawn:false, endOfferDeferred:false, endConfirmVisible:false, secondaryStay:false, flagshipEndOffered:false, convoyChoiceOffered:false, cruiserDuel:false };
   const CAREER_KEY = 'cruisers_career_v1';
   const JOURNAL_KEY = 'cruisers_last_battle_v1';
   function defaultCareer(){return {prestige:0,operations:0,rankId:'destroyer'};}
@@ -17,7 +17,7 @@
   function reset() {
     const usedNames = new Set();
     $('eventLog').innerHTML='';
-    state.doctrine = 'flank'; state.destroyerMission = 'scout'; state.formation='column'; state.flagshipId='p1'; state.commandDisruptedThrough=0; state.disruptedFlagshipId=null; state.pace = 1; state.skip = false; state.hover = null; state.marks = []; state.repairs = {}; state.commandedTargetId = null; state.flights = []; state.scoreLog = []; state.extractedIds = []; state.pendingScore = null; state.lastOutcome = null; state.lastTacticalAdvice=''; state.advicePlans={}; state.acceptedPlans={}; state.adviceSeq=0; state.liveReports=[]; state.seenRailIds={}; state.reportUid=0; state.battleLog=[]; state.hpLedger={}; state.postMissionWithdrawn=false; state.endOfferDeferred=false; state.endConfirmVisible=false; state.secondaryStay=false; state.flagshipEndOffered=false;
+    state.doctrine = 'flank'; state.destroyerMission = 'scout'; state.formation='column'; state.flagshipId='p1'; state.commandDisruptedThrough=0; state.disruptedFlagshipId=null; state.pace = 1; state.skip = false; state.hover = null; state.marks = []; state.repairs = {}; state.commandedTargetId = null; state.flights = []; state.scoreLog = []; state.extractedIds = []; state.pendingScore = null; state.lastOutcome = null; state.lastTacticalAdvice=''; state.advicePlans={}; state.acceptedPlans={}; state.adviceSeq=0; state.liveReports=[]; state.seenRailIds={}; state.reportUid=0; state.battleLog=[]; state.hpLedger={}; state.postMissionWithdrawn=false; state.endOfferDeferred=false; state.endConfirmVisible=false; state.secondaryStay=false; state.flagshipEndOffered=false; state.convoyChoiceOffered=false; state.cruiserDuel=false;
     hideEndMissionModal();
     career = loadCareer();
     hideMetaScreens();
@@ -507,10 +507,45 @@
         {x:Math.max(approach.x, convoy.x-4), y:Math.min(boardSize-3, convoy.y+5)},
         {x:Math.max(approach.x, convoy.x-1), y:Math.min(boardSize-2, convoy.y+2)}
       ];
+    }else if(mission==='shore_shell'){
+      o.duty='individual';o.speed='fast';o.range='normal';o.weapon='guns';o.targetMode='shore';o.shell='he';o.damageControl='manual';
+      o.fireMode='rapid';
+      o.onRouteEnd='circulate';
+      ship.shoreShellPhase='outbound';
+      const leader=flagship();
+      const home={x:leader?.x??ship.x,y:leader?.y??ship.y};
+      o.route=[
+        {x:Math.min(boardSize-6, Math.max(ship.x+8, 24)), y:Math.min(boardSize-4, Math.max(ship.y+4, 18))},
+        {x:Math.min(boardSize-5, 28), y:Math.min(boardSize-3, 22)},
+        {x:Math.min(boardSize-4, 28), y:Math.min(boardSize-2, 28)},
+        {x:Math.min(boardSize-3, 30), y:Math.min(boardSize-2, 34)},
+        home
+      ];
     }else{
       // guard
       o.duty='escort';o.speed='cruise';o.range='far';o.weapon='guns';o.targetMode='escort';o.damageControl='withdraw';
       o.route=[];
+    }
+  }
+  function southernShoreTargets(){
+    return alive('enemy').filter(s=>(s.lighthouse||s.post||s.kind==='warehouseS')&&!s.battery);
+  }
+  function shoreShellReturnPoint(ship){
+    const leader=flagship();
+    if(leader&&leader.alive)return {x:leader.x,y:leader.y};
+    return extractionPointFor(ship);
+  }
+  function refreshShoreShellOrders(ship){
+    if(!ship||ship.vesselClass!=='destroyer'||(ship.missionBehavior||state.destroyerMission)!=='shore_shell')return;
+    if(ship.surrendered||ship.grounded||ship.deadInWater||ship.autoWithdraw)return;
+    const o=order(ship.id); if(!o)return;
+    const left=southernShoreTargets();
+    if(!left.length&&ship.shoreShellPhase!=='return'){
+      ship.shoreShellPhase='return';
+      o.targetMode='escort'; o.speed='fast'; o.range='far'; o.duty='individual';
+      o.route=[shoreShellReturnPoint(ship)]; o.next=0; o.exhaustedOnTurn=null;
+      report(`${ship.name}: южные цели обстреляны / выведены — возвращаюсь к отряду.`,'nav',reporterNames.navigator,'own');
+      logEvent('maneuver', `${journalName(ship)}: обстрел юга выполнен, курс к флагману.`, {minute:1, shipId:ship.id});
     }
   }
   function applyDoctrineDisposition(){
@@ -569,7 +604,7 @@
     report(`Флагман ${leader?.name||'не назначен'} ведёт крейсера в строю «${formationLabel}»; курс по диспозиции уже проложен.`,'nav',reporterNames.flag,'problems');
     report(`Конвой пеленг ${bearing}, около ${km} км, идёт к восточному мысу под прикрытие батареи, затем зюйдом к выходу из района.`,'nav',reporterNames.navigator,'contacts');
     report('Комендорам: фугасный — по небронированным целям; бронебойный — по поясу и машинам. Дуэль крейсеров — настольная: попадания бьют пожары, дальномеры, плутонги и ход, а не топят с двух залпов.','guns',gunnerySpeaker({id:'p1',name:'Крейсер «Витязь»'}),'problems');
-    report('Штурман: на восточном мысу — 8-дм батарея старого образца, опасная зона ближе ~7 км. Склады и причал на кромке берега; на юге — сигнальный пост и маяк, цели для бомбардировки. Южный мыс — приманка: японцы могут отрезать отход. Подкрепления: сначала «Касаги», затем «Ниссин», потом «Асама» с дальним калибром.','nav',reporterNames.navigator,'problems');
+    report(`Штурман: на восточном мысу — 10-дм батарея устаревшего образца, опасная зона ~${D.combat.batteryRangeKm||10} км; уверенный огонь лишь ближе середины. Склады и причал на кромке берега; на юге — пост и маяк. Подкрепления: «Касаги», затем «Ниссин», потом «Асама».`,'nav',reporterNames.navigator,'problems');
     // Старт боя = начало хода: снимаем дымовые блокировки, силуэты по дистанции.
     clearOpeningSmokeLocks();
     refreshContacts(true);
@@ -760,6 +795,10 @@
         speaker=reporterNames.navigator; title='Отделить «Сокол»';
         text=`Задание «${spec.title}», но «Сокол» снова в строю — верните индивидуальный курс, иначе под батареей он почти обречён.`;
         actions=[{shipId:sokol.id,patch:{duty:'individual',speed:'fast',range:'normal',weapon:'torpedo',targetMode:'transport'},select:true}];
+      }else if(mission==='shore_shell'){
+        speaker=reporterNames.xo; title='Обстрел юга';
+        text=`«Сокол» идёт на юг: фугасом по маяку, посту и складам, затем возврат к отряду. Батарею в упор не брать.`;
+        actions=[{shipId:sokol.id,patch:{duty:'individual',speed:'fast',range:'normal',weapon:'guns',shell:'he',targetMode:'shore',fireMode:'rapid'},select:true}];
       }else if(mission==='divert'||mission==='hunt_dd'||mission==='flank'){
         speaker=reporterNames.xo; title=spec.title;
         text=`«Сокол» по заданию «${spec.title}» — ${spec.short}.`;
@@ -841,7 +880,7 @@
       if(!ship.alive||ship.surrendered)continue;
       const inside=distance(ship,battery)<=reach;
       if(inside&&!ship.batteryInside){
-        report(`${ship.name}: входим в опасную зону 8-дм батареи мыса (~${(reach*D.cellMeters/1000).toFixed(0)} км). Орудия старого образца бьют тяжело, но редко — не задерживаться.`,'nav',reporterNames.navigator,'problems');
+        report(`${ship.name}: входим в опасную зону 10-дм батареи мыса (~${(reach*D.cellMeters/1000).toFixed(0)} км). Устаревшие орудия бьют реже; на краю зоны первые залпы по полному ходу ненадёжны.`,'nav',reporterNames.navigator,'problems');
       }
       ship.batteryInside=inside;
     }
@@ -1061,12 +1100,13 @@
       divert:'в ложный заход, чтобы оттянуть охранение',
       hunt_dd:'на охоту за японскими миноносцами',
       flank:'в обходной манёвр для атаки с направления зюйд-зюйд-вест',
-      guard:'в охранение, на пеленг у флагмана'
+      guard:'в охранение, на пеленг у флагмана',
+      shore_shell:'на юг — обстрел маяка, поста и складов, затем к отряду'
     }[state.destroyerMission]||'отдельным заданием';
     const aims={flank:'дальняя дуэль с охранением',screen:'связать охранение',preserve:'сохранить отряд, держась вне решительного боя',convoy:'прямой перехват конвоя'};
     const convoy=averagePoint(state.ships.filter(s=>s.objective&&s.alive))||{x:16,y:16};
     const sokolShip=state.ships.find(s=>s.id==='p3'&&s.alive)||flag;
-    const aimPoint=state.destroyerMission==='flank'&&sokolShip?{x:sokolShip.x,y:Math.min(boardSize-2,sokolShip.y+8)}:convoy;
+    const aimPoint=state.destroyerMission==='shore_shell'&&sokolShip?{x:Math.min(boardSize-3,sokolShip.x+10),y:Math.min(boardSize-2,sokolShip.y+12)}:state.destroyerMission==='flank'&&sokolShip?{x:sokolShip.x,y:Math.min(boardSize-2,sokolShip.y+8)}:convoy;
     const sokolBearing=sokolShip?compassBearing(sokolShip, aimPoint):'ост';
     logEvent('decision', `Принято решение: ${aims[state.doctrine]||aims.flank}. Крейсера — ${formation}.`, {minute:0, shipId:flag?.id});
     logEvent('maneuver', `Миноносец «Сокол» направлен ${sokol}, пеленг ${sokolBearing}.`, {minute:0, shipId:'p3'});
@@ -1854,7 +1894,7 @@
   }
   function selectTarget(candidates,shooter,mode='doctrine'){
     const doctrine=mode==='doctrine'?state.doctrine:mode;
-    const priority=doctrine==='convoy'?{objective:0,battery:2,warehouse:3,cruiser:4,destroyer:5}:doctrine==='flank'||doctrine==='screen'||doctrine==='escort'?{destroyer:0,cruiser:1,battery:2,warehouse:3,objective:5}:doctrine==='battery'?{battery:0,warehouse:1,objective:2,destroyer:3,cruiser:4}:doctrine==='transport'?{objective:0,destroyer:2,cruiser:3,battery:4,warehouse:3}:{objective:0,destroyer:1,cruiser:2,battery:3,warehouse:3};
+    const priority=doctrine==='convoy'?{objective:0,battery:2,warehouse:3,cruiser:4,destroyer:5}:doctrine==='flank'||doctrine==='screen'||doctrine==='escort'?{destroyer:0,cruiser:1,battery:2,warehouse:3,objective:5}:doctrine==='battery'?{battery:0,warehouse:1,objective:2,destroyer:3,cruiser:4}:doctrine==='shore'?{warehouse:0,battery:4,objective:5,destroyer:3,cruiser:5}:doctrine==='transport'?{objective:0,destroyer:2,cruiser:3,battery:4,warehouse:3}:{objective:0,destroyer:1,cruiser:2,battery:3,warehouse:3};
     const kindOf=s=>s.objective?'objective':isStructure(s)&&!s.battery?'warehouse':s.battery?'battery':s.vesselClass||'destroyer';
     return candidates.sort((a,b)=>(priority[kindOf(a)]??5)-(priority[kindOf(b)]??5)||distance(a,shooter)-distance(b,shooter))[0];
   }
@@ -1897,7 +1937,7 @@
     if(!hasPlottedRoute&&shouldHoldOnTransport(ship))return null;
     const transportsLeft=alive('enemy').some(t=>t.objective);
     const pressConvoy=transportsLeft&&(state.doctrine==='convoy'||o.targetMode==='transport')&&!primaryObjectiveDone();
-    const scoutLike=ship.vesselClass==='destroyer'&&(ship.missionBehavior==='scout'||ship.missionBehavior==='guard'||ship.missionBehavior==='divert');
+    const scoutLike=ship.vesselClass==='destroyer'&&(ship.missionBehavior==='scout'||ship.missionBehavior==='guard'||ship.missionBehavior==='divert'||ship.missionBehavior==='shore_shell');
     const torpedoThreat=fighting('enemy').filter(e=>e.vesselClass==='destroyer'&&e.torpedoes>0)
       .sort((a,b)=>distance(ship,a)-distance(ship,b))[0];
     const threatKm=D.combat?.torpedoThreatKm||4;
@@ -2064,7 +2104,7 @@
     box.innerHTML=`
       <div class="objective-row"><span class="check ${p.primaryDone?'done':''}">${p.primaryDone?'✓':'○'}</span><div><strong>Главная · сорвать конвой</strong><small>Транспорты ${state.sunk}/${D.objectiveTransports} · +${D.brigade.score.transportSunk} престижа за каждый</small></div></div>
       <div class="objective-row"><span class="check ${p.allExtracted?'done':''}">${p.allExtracted?'✓':'○'}</span><div><strong>Обязательная · отход всего отряда</strong><small>Все живые корабли в зелёной зоне (${p.extractedCount}/${p.livingCount}) · +${D.brigade.score.extractCruiser}</small></div></div>
-      <div class="objective-row secondary"><span class="check ${p.batteryDown?'done':''}">${p.batteryDown?'✓':'○'}</span><div><strong>Второстепенная · батарея 8″</strong><small>${p.batteryDead?'Уничтожена':p.batteryDown?'Подавлена':'Старые 8-дм на мысу · опасная зона'} · до +${D.brigade.score.batteryDestroyed}</small></div></div>
+      <div class="objective-row secondary"><span class="check ${p.batteryDown?'done':''}">${p.batteryDown?'✓':'○'}</span><div><strong>Второстепенная · батарея 10″</strong><small>${p.batteryDead?'Уничтожена':p.batteryDown?'Подавлена':`Устаревшие 10-дм · зона ~${D.combat.batteryRangeKm||10} км`} · до +${D.brigade.score.batteryDestroyed}</small></div></div>
       <div class="objective-row secondary"><span class="check ${p.warehousesDown>0?'done':''}">${p.warehousesDown>0?'✓':'○'}</span><div><strong>Второстепенная · береговые цели</strong><small>Уничтожено ${p.warehousesDown}/${p.warehousesTotal} · склады, причал, пост, маяк</small></div></div>
       <div class="objective-row secondary"><span class="check ${p.destroyersDown>0?'done':''}">${p.destroyersDown>0?'✓':'○'}</span><div><strong>Второстепенная · эсминцы</strong><small>Выведено ${p.destroyersDown}/${p.destroyersTotal} · +${D.brigade.score.destroyerSunk}/потопл.</small></div></div>
       <div class="objective-row secondary"><span class="check ${p.cruisersDown>0?'done':''}">${p.cruisersDown>0?'✓':'○'}</span><div><strong>Бонус · бой с крейсерами</strong><small>Выведено ${p.cruisersDown}/${Math.max(1,p.cruisersTotal)} · риск ради престижа</small></div></div>
@@ -2162,6 +2202,7 @@
     $('phaseLabel').textContent = state.resolving ? `${D.turnMinutes} МИН · ИДЁТ ХОД` : `ПРИКАЗЫ · ${D.turnMinutes} МИН`;
     $('executeBtn').disabled = state.done || state.resolving || !state.started;
     if($('withdrawMissionBtn'))$('withdrawMissionBtn').disabled = state.done || state.resolving || !state.started || !!state.postMissionWithdrawn;
+    if($('emergencyWithdrawBtn'))$('emergencyWithdrawBtn').disabled = state.done || state.resolving || !state.started;
     $('mapHint').textContent = state.done ? 'Операция завершена' : !state.started ? 'Утвердите диспозицию на военном совете' : state.resolving ? 'Корабли выполняют приказы' : commandDisrupted() ? 'Флагман повреждён или потерян · отряд действует самостоятельно до конца хода' : state.selected&&!canReceiveOrders(state.ships.find(s=>s.id===state.selected)) ? 'Связь с кораблём потеряна · он следует прежним приказам' : state.selected&&isFormationFollower(state.ships.find(s=>s.id===state.selected)) ? 'Корабль следует в строю · курс задаётся флагману' : 'Выберите корабль · клик по маркеру удалит эту и следующие точки';
     const playerShips=alive('player'),leader=flagship();
     const outOfSignal=state.formation==='loose'&&leader?.alive?playerShips.filter(ship=>ship.id!==leader.id&&distance(ship,leader)>D.formation.signalRangeCells):[];
@@ -3144,6 +3185,24 @@
     let penalty=(movement>=10?2:movement>=4?1:0)+(target.maneuvering&&movement>=4?1:0);
     if(!torpedo&&band!=='close'&&(target.speedKnots||0)>=28&&movement>=3)penalty+=1;
     if(!torpedo&&band==='long'&&(target.speedKnots||0)>=24)penalty=Math.max(penalty,1);
+    // 10-дм батарея: уверенный огонь лишь от середины зоны; снаружи первые залпы и быстрые цели — редко.
+    if(!torpedo&&ship.battery){
+      const spd=target.speedKnots||0;
+      const slow=spd<=10||movement<=1;
+      const fast=spd>=18||movement>=4;
+      const outerNeed=D.combat.batteryOuterNeedDoubleKm??8.5;
+      if(km>combatKm){
+        if(unlocked<1){hitNumbers=[6]; if(km>=outerNeed)needDouble=true;}
+        else if(unlocked<2)hitNumbers=[5,6];
+        else hitNumbers=[4,5,6];
+        if(fast)penalty+=2;
+        else if(!slow)penalty+=1;
+      }else if(km>(D.combat.closeKm||3)){
+        if(unlocked<1)hitNumbers=slow?[4,5,6]:[5,6];
+        if(fast)penalty+=1;
+      }
+      if(slow&&unlocked>=1)penalty=Math.max(0,penalty-1);
+    }
     const firePenalty=(ship.fireTurns>0?1:0)+(ship.fireTurns>=2?1:0)+(ship.magazinePenalty>0?1:0)+(ship.rangefinderTurns>0?1:0)+(ship.crippled&&!ship.deadInWater?1:0);
     const arc=arcPenalty(ship,target);
     let silhouette=0;
@@ -3654,6 +3713,13 @@
     return {steps:Math.max(1,Math.round(ship.speed*.6)),travelled:0,move:()=>{
       if(ship.surrendered)return false;
       if(shouldHoldInExtract(ship,order(ship.id))){ship.autoWithdraw=false;return false;}
+      // Без связи при задании «обстрел юга»: добить берег или вернуться к флагману.
+      if(ship.vesselClass==='destroyer'&&(ship.missionBehavior||state.destroyerMission)==='shore_shell'){
+        refreshShoreShellOrders(ship);
+        const shore=southernShoreTargets().sort((a,b)=>distance(ship,a)-distance(ship,b))[0];
+        if(shore&&ship.shoreShellPhase!=='return')return moveToward(ship,{x:Math.max(2,shore.x-6),y:shore.y});
+        return moveToward(ship, shoreShellReturnPoint(ship));
+      }
       const foe=fighting('enemy').filter(e=>!e.objective&&!e.battery).sort((a,b)=>distance(ship,a)-distance(ship,b))[0];
       if(mainBatteryOut(ship)&&foe&&distance(ship,foe)<=cellsForKm(5)&&Math.random()<.3){
         offerSurrender(ship,'действуя без связи с отрядом, поднимает сигнал о сдаче.');
@@ -3716,9 +3782,16 @@
               waypoint={x:focus.x,y:focus.y};
             }else if(primaryObjectiveDone()||ship.autoWithdraw||o.damageControl==='withdraw'){
               waypoint=extractionPointFor(ship);
-            }else if(ship.vesselClass==='destroyer'&&(ship.missionBehavior==='scout'||ship.missionBehavior==='divert'||ship.missionBehavior==='guard')){
-              const leader=flagship();
-              waypoint=leader&&leader.alive?{x:leader.x,y:leader.y}:extractionPointFor(ship);
+            }else if(ship.vesselClass==='destroyer'&&(ship.missionBehavior==='scout'||ship.missionBehavior==='divert'||ship.missionBehavior==='guard'||ship.missionBehavior==='shore_shell')){
+              if(ship.missionBehavior==='shore_shell'){
+                refreshShoreShellOrders(ship);
+                const shore=southernShoreTargets().sort((a,b)=>distance(ship,a)-distance(ship,b))[0];
+                if(shore&&ship.shoreShellPhase!=='return')waypoint={x:Math.max(2,shore.x-6),y:shore.y};
+                else waypoint=shoreShellReturnPoint(ship);
+              }else{
+                const leader=flagship();
+                waypoint=leader&&leader.alive?{x:leader.x,y:leader.y}:extractionPointFor(ship);
+              }
             }
           }
           let target=rangeSteeringPoint(ship,waypoint,o);
@@ -3992,12 +4065,13 @@
           }
           continue;
         }
-        // Разведка и охранение почти не стреляют — их дело доклады, не дуэль.
+        // Разведка и охранение почти не стреляют — их дело доклады, не дуэль. Обстрел юга — стреляет по берегу.
         const quietMission=s.missionBehavior==='scout'||s.missionBehavior==='guard';
         if(quietMission){
           const cruiserThreat=fighting('enemy').some(t=>t.vesselClass==='cruiser'&&distance(s,t)<=cellsForKm(8));
           if(cruiserThreat||s.missionBehavior==='guard'){if(salvo===0&&s.missionBehavior==='scout'){/* молчит, маневрирует */}continue;}
         }
+        if(s.missionBehavior==='shore_shell')refreshShoreShellOrders(s);
         if(o.weapon==='torpedo'&&salvo===0&&s.torpedoes>0){const torpedoTarget=chooseOrderedTarget(s,fighting('enemy').filter(t=>!t.battery&&!t.surrendered&&t.contactLevel>=2&&inTorpedoArc(s,t)&&distance(s,t)<=Math.min(s.torpedo.range,rangeLimit(s,o.range))));if(torpedoTarget)sliceFlights.push(shoot(s,torpedoTarget,'torpedo','he',firingDelay(s)));}
         // Залповый — одно–два тяжёлых окна; беглый — все окна хода.
         const mode=o.fireMode||'salvo';
@@ -4005,7 +4079,7 @@
         const max=rangeLimit(s,o.range),candidates=fighting('enemy').filter(t=>!t.surrendered&&t.contactLevel>=2&&distance(s,t)<=max),target=chooseOrderedTarget(s,candidates,sharedFocus);
         if(target)sliceFlights.push(shoot(s,target,'guns',o.shell,firingDelay(s)));else if(salvo===0)report(`${s.name}: нет опознанной цели в пределах приказа (~${(rangeLimit(s,o.range)*D.cellMeters/1000).toFixed(0)} км; дистанция боя ~${shipCombatKm(s)} км) — плутонг молчит.`,'guns',gunnerySpeaker(s),'enemy');
       }
-      for(const enemy of fighting('enemy')){if(enemy.objective||isStructure(enemy)||enemy.retreating||enemy.deadInWater||enemy.grounded||enemy.surrendered)continue;const target=nearestPlayer(enemy);if(!target||target.grounded||target.surrendered)continue;
+      for(const enemy of fighting('enemy')){if(enemy.objective||(isStructure(enemy)&&!enemy.battery)||enemy.retreating||enemy.deadInWater||enemy.grounded||enemy.surrendered)continue;const target=nearestPlayer(enemy);if(!target||target.grounded||target.surrendered)continue;
         if(enemy.battery&&enemy.suppressedThisTurn){if(salvo===0)report(`${enemy.name}: батарея подавлена, орудия молчат в этом ходу.`,'guns',reporterNames.lookout,'own');continue;}
         if(enemy.battery&&salvo>=(D.combat.batterySalvosPerTurn??1))continue;
         const transport=nearestTransport(enemy);
@@ -4071,7 +4145,10 @@
     renderReports();update();draw();checkVictory();
   }
   function enforcePostMissionWithdrawal(){
+    // Пока штаб не выбрал (отход / дуэль / остаться) — не уводить отряд автоматом.
     if(state.done||state.postMissionWithdrawn||!primaryObjectiveDone())return;
+    if(state.cruiserDuel||state.secondaryStay)return;
+    if(state.convoyChoiceOffered&&!state.endOfferDeferred)return;
     let changed=0;
     for(const ship of alive('player')){
       if(ship.surrendered||ship.grounded||ship.deadInWater)continue;
@@ -4123,11 +4200,76 @@
       if(withdrawBtn){withdrawBtn.classList.remove('hidden');withdrawBtn.textContent='Всему отряду — уходить';}
     }else{
       if(title)title.textContent='Конвой сорван';
-      if(text)text.textContent='Отряд уходит относительно целым. Можно свернуть курс на зону отхода и готовить завершение — или остаться и бить по второстепенным целям (батарея, склады, пост, маяк, эсминцы).';
+      if(text)text.textContent='Главная задача выполнена. Выберите: полный отход в зелёную зону; остаться ради второстепенных (батарея, склады, пост, маяк); или вести дальнюю дуэль с крейсерами противника.';
       if(finishBtn)finishBtn.classList.add('hidden');
       if(stayBtn){stayBtn.classList.remove('hidden');stayBtn.textContent='Остаться ради второстепенных';}
       if(withdrawBtn){withdrawBtn.classList.remove('hidden');withdrawBtn.textContent='Завершить задачу и уходить';}
+      const duelBtn=$('endMissionDuelBtn');
+      if(duelBtn){duelBtn.classList.remove('hidden');duelBtn.textContent='Вести бой с крейсерами противника';}
     }
+    if(mode!=='offer'){
+      const duelBtn=$('endMissionDuelBtn');
+      if(duelBtn)duelBtn.classList.add('hidden');
+    }
+  }
+  function orderCruiserDuel(){
+    state.endOfferDeferred=true;
+    state.secondaryStay=true;
+    state.cruiserDuel=true;
+    state.postMissionWithdrawn=false;
+    state.flagshipEndOffered=true;
+    hideEndMissionModal();
+    const foes=fighting('enemy').filter(e=>e.vesselClass==='cruiser'||(!e.objective&&!isStructure(e)&&e.armor>=1));
+    const focus=averagePoint(foes)||averagePoint(fighting('enemy').filter(e=>!e.objective&&!isStructure(e)))||{x:20,y:16};
+    const leader=flagship();
+    const standoff={
+      x:Math.max((leader?.x||4)+4, Math.min(focus.x-cellsForKm(D.combat.duelPreferKm||6.5), boardSize-6)),
+      y:Math.max(2, Math.min(boardSize-3, focus.y))
+    };
+    for(const ship of operationalPlayerShips()){
+      const o=order(ship.id); if(!o)continue;
+      ship.autoWithdraw=false;
+      if(ship.vesselClass==='destroyer'){
+        o.duty='escort'; o.speed='fast'; o.range='far'; o.weapon='guns'; o.targetMode='escort';
+        o.damageControl='withdraw'; o.shell='he'; o.route=[]; o.next=0;
+        continue;
+      }
+      o.duty=ship.id===state.flagshipId?'individual':'formation';
+      o.speed='cruise'; o.range='far'; o.shell='ap'; o.weapon='guns';
+      o.targetMode='escort'; o.damageControl='manual'; o.fireMode='salvo';
+      if(ship.id===state.flagshipId){
+        o.route=[standoff, {x:Math.max(standoff.x, focus.x-cellsForKm((D.combat.duelPreferKm||6.5)+1)), y:standoff.y}];
+        o.next=0;
+      }else{o.route=[]; o.next=0;}
+    }
+    state.doctrine='flank';
+    report('Флагман: конвой сорван — переходим к дальней дуэли с крейсерами. Держать дистанцию, бронебойный, не наползать.','mate',reporterNames.flag,'problems');
+    logEvent('decision', 'Принято решение: дальняя дуэль с крейсерами противника.', {minute:0, shipId:state.flagshipId});
+    update();draw();
+  }
+  function orderEmergencyWithdraw(){
+    if(state.done||state.resolving||!state.started)return;
+    state.endOfferDeferred=true;
+    state.secondaryStay=false;
+    state.cruiserDuel=false;
+    state.flagshipEndOffered=false;
+    hideEndMissionModal();
+    for(const ship of operationalPlayerShips()){
+      const o=order(ship.id); if(!o)continue;
+      o.duty='individual'; o.speed='fast'; o.range='far'; o.damageControl='withdraw';
+      o.targetMode='escort'; o.weapon='guns';
+      ship.autoWithdraw=true;
+      if(shipIsExtracted(ship)){o.route=[];o.next=0;ship.autoWithdraw=false;continue;}
+      plotEscapeRoute(ship);
+    }
+    state.postMissionWithdrawn=true;
+    report('Флагман: аварийный отход — всем полный ход в зону отхода.','mate',reporterNames.flag,'problems');
+    logEvent('decision', 'Аварийный отход: всему отряду — вест, ход полный.', {minute:0, shipId:state.flagshipId});
+    if(allHealthyExtracted()){
+      finish(missionEndOutcome());
+      return;
+    }
+    update();draw();
   }
   function confirmEndMission(){
     if(state.done||state.resolving)return;
@@ -4149,6 +4291,7 @@
   function deferEndMission(){
     state.endOfferDeferred=true;
     state.secondaryStay=true;
+    state.cruiserDuel=false;
     state.flagshipEndOffered=true;
     hideEndMissionModal();
     report('Флагман: остаёмся в районе — ищем второстепенные цели. Автозавершение отключено, пока снова не прикажете уходить.','mate',reporterNames.flag,'problems');
@@ -4158,6 +4301,7 @@
   function orderSquadronWithdraw(){
     state.endOfferDeferred=true;
     state.secondaryStay=false;
+    state.cruiserDuel=false;
     state.flagshipEndOffered=false;
     hideEndMissionModal();
     for(const ship of operationalPlayerShips()){
@@ -4213,9 +4357,10 @@
       if($('missionStatus')){$('missionStatus').textContent='ФЛАГМАН НА ОТХОДЕ';$('missionStatus').style.color='var(--gold)';}
       return;
     }
-    if(primaryObjectiveDone()&&!state.endOfferDeferred&&!state.secondaryStay&&squadronSafeForEndOffer()&&!state.endConfirmVisible&&!state.resolving){
+    if(primaryObjectiveDone()&&!state.endOfferDeferred&&!state.secondaryStay&&!state.convoyChoiceOffered&&!state.endConfirmVisible&&!state.resolving){
+      state.convoyChoiceOffered=true;
       showEndMissionModal('offer');
-      if($('missionStatus')){$('missionStatus').textContent='ОТХОД / ВТОРОСТЕП.';$('missionStatus').style.color='var(--gold)';}
+      if($('missionStatus')){$('missionStatus').textContent='КОНВОЙ СОРВАН · ВЫБОР';$('missionStatus').style.color='var(--gold)';}
       return;
     }
     if(primaryFailed&&$('missionStatus')&&!state.done){$('missionStatus').textContent='ДОЛОЖИТЬ';$('missionStatus').style.color='var(--gold)';}
@@ -4356,7 +4501,9 @@
   if($('endMissionFinishBtn'))$('endMissionFinishBtn').addEventListener('click',confirmEndMission);
   if($('endMissionStayBtn'))$('endMissionStayBtn').addEventListener('click',deferEndMission);
   if($('endMissionWithdrawBtn'))$('endMissionWithdrawBtn').addEventListener('click',orderSquadronWithdraw);
+  if($('endMissionDuelBtn'))$('endMissionDuelBtn').addEventListener('click',orderCruiserDuel);
   if($('withdrawMissionBtn'))$('withdrawMissionBtn').addEventListener('click',()=>{if(state.done||state.resolving||!state.started)return;orderSquadronWithdraw();});
+  if($('emergencyWithdrawBtn'))$('emergencyWithdrawBtn').addEventListener('click',orderEmergencyWithdraw);
   $('clearRouteBtn').addEventListener('click',()=>{if(state.selected){order(state.selected).route=[];order(state.selected).next=0;update();draw();}});
   $('undoRouteBtn').addEventListener('click',()=>{if(state.selected){const o=order(state.selected);o.route.pop();o.next=Math.min(o.next,o.route.length);update();draw();}});
   canvas.addEventListener('contextmenu',e=>{e.preventDefault();const ship=state.ships.find(s=>s.id===state.selected&&s.alive);if(ship&&canReceiveOrders(ship)&&!isFormationFollower(ship)){const o=order(ship.id);o.route.pop();o.next=Math.min(o.next,o.route.length);update();draw();}});

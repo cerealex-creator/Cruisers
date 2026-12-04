@@ -56,7 +56,7 @@ window.GAME_DATA = {
   gunnery: {
     cruiser: { firstShotMs: 650, intervalMinMs: 700, intervalMaxMs: 1250 },
     destroyer: { firstShotMs: 320, intervalMinMs: 330, intervalMaxMs: 680 },
-    battery: { firstShotMs: 1400, intervalMinMs: 1800, intervalMaxMs: 2600 }
+    battery: { firstShotMs: 1800, intervalMinMs: 2400, intervalMaxMs: 3400 }
   },
   // Курс и циркуляция: шаг строго по восьми румбам, поэтому диагональ не даёт прибавки хода.
   // turnCost — сколько клеток нужно пройти на смену румба; waypointReach — радиус достижения точки курса.
@@ -139,9 +139,11 @@ window.GAME_DATA = {
     // Практическая дистанция точного огня миноносцев (12-pdr / 6-pdr / 75+47 мм).
     ddEffectiveGunKm: 4.5,
     // 8-дм старого образца: тяжело, но недалеко и редко.
+    // 10-дм устаревшие: зона дальше, уверенный огонь лишь от середины; залпы реже корабельных.
     batteryCombatKm: 5.5,
-    batteryRangeKm: 7,
+    batteryRangeKm: 10,
     batterySalvosPerTurn: 1,
+    batteryOuterNeedDoubleKm: 8.5,
     // Пристрелка: очки за залп; быстрая цель замедляет набор (обратно скорости).
     rangingGainInCombat: 0.85,
     rangingGainLong: 0.4,
@@ -247,7 +249,7 @@ window.GAME_DATA = {
     akebono: { name: 'Эсминец', short: 'Э', side: 'enemy', hp: 12, armor: 0, speedKnots: 28, rangeKm: 6, damage: 1, color: '#f07878', type: 'triangle', torpedo: { rangeKm: 3.5, damage: 5, uses: 1 }, portrait: 'assets/ships/jp-destroyer.jpg' },
     // 14 уз — старый «Идзуми»; охранение конвоя (8 уз) он ещё держит. Ход в клетках — cellsForKnots.
     izumi: { name: 'Крейсер «Идзуми»', short: 'И', side: 'enemy', hp: 22, armor: 1, speedKnots: 14, rangeKm: 9, damage: 2, color: '#f07878', type: 'triangle', portrait: 'assets/ships/jp-cruiser.jpg' },
-    battery: { name: 'Береговая батарея «Мыс»', short: 'Б', caliberInch: 8, side: 'enemy', hp: 30, armor: 2, speedKnots: 0, rangeKm: 7, damage: 3, color: '#f07878', type: 'square', battery: true, portrait: 'assets/ships/jp-battery.jpg' },
+    battery: { name: 'Береговая батарея «Мыс»', short: 'Б', caliberInch: 10, side: 'enemy', hp: 30, armor: 2, speedKnots: 0, rangeKm: 10, damage: 3, color: '#f07878', type: 'square', battery: true, portrait: 'assets/ships/jp-battery.jpg' },
     warehouseN: { name: 'Склады северного мыса', short: 'Ск', side: 'enemy', hp: 12, armor: 0, speedKnots: 0, rangeKm: 0, damage: 0, color: '#c9a45a', type: 'square', warehouse: true, portrait: 'assets/ships/jp-warehouse-n.jpg' },
     warehouseS: { name: 'Причал южного мыса', short: 'Пр', side: 'enemy', hp: 16, armor: 0, speedKnots: 0, rangeKm: 0, damage: 0, color: '#c9a45a', type: 'square', warehouse: true, spanCells: 2, portrait: 'assets/ships/jp-pier.jpg' },
     post: { name: 'Сигнальный пост южного мыса', short: 'Пост', side: 'enemy', hp: 10, armor: 0, speedKnots: 0, rangeKm: 0, damage: 0, color: '#c9a45a', type: 'square', post: true, portrait: 'assets/ships/jp-post.jpg' },
@@ -343,6 +345,11 @@ window.GAME_DATA = {
       title: 'Охранение отряда',
       short: 'впереди / на пеленге, раннее предупреждение',
       advice: '«Сокол» держится у флагмана на охранном пеленге чуть впереди: наблюдает дымы, предупреждает раньше крейсеров, в атаку сам не лезет.'
+    },
+    shore_shell: {
+      title: 'Обстрел юга',
+      short: 'обстрел маяка, поста и складов, затем к отряду',
+      advice: '«Сокол» полным ходом на юг: фугасом по маяку, сигнальному посту и пакгаузам. Батарею в упор не лезть. По выполнении или без связи — вернуться к флагману.'
     }
   },
   // Игровые профили основаны на исторических классах, но значения баланса условные.

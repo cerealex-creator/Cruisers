@@ -130,3 +130,6 @@
 @media(max-width:540px){.report-card{flex-basis:220px;max-width:220px}.report-rail-track{min-height:108px}}
 
 .end-mission-card{width:min(520px,calc(100% - 28px))}.end-mission-actions{display:grid;gap:8px;margin-top:16px}.end-mission-actions button{width:100%;padding:10px 12px;font-size:12px}.end-mission-actions .primary{order:-1}
+button.danger{background:#4a2226;border:1px solid #8a3d45;color:#f3c4c8}
+button.danger:hover{background:#5a2a30}
+button.danger:disabled{opacity:.45}
