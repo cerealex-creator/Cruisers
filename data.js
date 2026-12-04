@@ -249,9 +249,9 @@ window.GAME_DATA = {
     izumi: { name: 'Крейсер «Идзуми»', short: 'И', side: 'enemy', hp: 22, armor: 1, speedKnots: 14, rangeKm: 9, damage: 2, color: '#f07878', type: 'triangle', portrait: 'assets/ships/jp-cruiser.jpg' },
     battery: { name: 'Береговая батарея «Мыс»', short: 'Б', caliberInch: 8, side: 'enemy', hp: 30, armor: 2, speedKnots: 0, rangeKm: 7, damage: 3, color: '#f07878', type: 'square', battery: true, portrait: 'assets/ships/jp-battery.jpg' },
     warehouseN: { name: 'Склады северного мыса', short: 'Ск', side: 'enemy', hp: 12, armor: 0, speedKnots: 0, rangeKm: 0, damage: 0, color: '#c9a45a', type: 'square', warehouse: true, portrait: 'assets/ships/jp-battery.jpg' },
-    warehouseS: { name: 'Причал южного мыса', short: 'Пр', side: 'enemy', hp: 16, armor: 0, speedKnots: 0, rangeKm: 0, damage: 0, color: '#c9a45a', type: 'square', warehouse: true, spanCells: 2, portrait: 'assets/ships/jp-battery.jpg' },
-    post: { name: 'Сигнальный пост южного мыса', short: 'Пост', side: 'enemy', hp: 10, armor: 0, speedKnots: 0, rangeKm: 0, damage: 0, color: '#c9a45a', type: 'square', post: true, portrait: 'assets/ships/jp-battery.jpg' },
-    lighthouse: { name: 'Маяк южной скалы', short: 'Мк', side: 'enemy', hp: 8, armor: 0, speedKnots: 0, rangeKm: 0, damage: 0, color: '#c9a45a', type: 'square', lighthouse: true, portrait: 'assets/ships/jp-battery.jpg' }
+    warehouseS: { name: 'Причал южного мыса', short: 'Пр', side: 'enemy', hp: 16, armor: 0, speedKnots: 0, rangeKm: 0, damage: 0, color: '#c9a45a', type: 'square', warehouse: true, spanCells: 2, portrait: 'assets/ships/jp-pier.jpg' },
+    post: { name: 'Сигнальный пост южного мыса', short: 'Пост', side: 'enemy', hp: 10, armor: 0, speedKnots: 0, rangeKm: 0, damage: 0, color: '#c9a45a', type: 'square', post: true, portrait: 'assets/ships/jp-post.jpg' },
+    lighthouse: { name: 'Маяк южной скалы', short: 'Мк', side: 'enemy', hp: 8, armor: 0, speedKnots: 0, rangeKm: 0, damage: 0, color: '#c9a45a', type: 'square', lighthouse: true, portrait: 'assets/ships/jp-lighthouse.jpg' }
   },
   portraits: {
     enemyDestroyer: 'assets/ships/jp-destroyer.jpg',
